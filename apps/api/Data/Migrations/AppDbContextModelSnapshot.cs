@@ -394,6 +394,9 @@ namespace ImobiManager.Api.Data.Migrations
                     b.Property<string>("Descricao")
                         .HasColumnType("text");
 
+                    b.Property<int>("Finalidade")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Logradouro")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -449,6 +452,10 @@ namespace ImobiManager.Api.Data.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<decimal>("ValorIptu")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("ValorVenda")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 

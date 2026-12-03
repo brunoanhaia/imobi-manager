@@ -28,6 +28,14 @@ public enum TipoImovel
     Rural = 7
 }
 
+/// <summary>Finalidade da oferta do imóvel: locação, venda ou ambas.</summary>
+public enum FinalidadeImovel
+{
+    Locacao = 1,
+    Venda = 2,
+    Ambas = 3
+}
+
 public enum StatusImovel
 {
     Disponivel = 1,

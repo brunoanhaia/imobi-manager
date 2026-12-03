@@ -43,10 +43,13 @@ export default function ContratoWizard() {
   const [criando, setCriando] = useState(false);
 
   const { data: imoveisDisponiveis } = useQuery({
-    queryKey: ['imoveis', 'disponiveis'],
+    queryKey: ['imoveis', 'disponiveis-locacao'],
     queryFn: () => ImoveisApi.listar({ status: 'disponivel', tamanho: 100 }),
     placeholderData: keepPreviousData,
   });
+
+  /// Contrato de locação exige finalidade Locação ou Ambas (venda-only fica fora).
+  const locacionaveis = (imoveisDisponiveis?.items ?? []).filter((i) => i.finalidade !== 'venda');
 
   const { data: pessoas } = useQuery({
     queryKey: ['pessoas', 'ativas'],
@@ -71,7 +74,7 @@ export default function ContratoWizard() {
   });
 
   const aoSelecionarImovel = (imovelId: number) => {
-    const imovel = imoveisDisponiveis?.items.find((i) => i.id === imovelId);
+    const imovel = locacionaveis.find((i) => i.id === imovelId);
     if (imovel) {
       form.setFieldsValue({
         valorAluguel: imovel.valorAluguel,
@@ -186,13 +189,13 @@ export default function ContratoWizard() {
       <Card>
         <Form form={form} layout="vertical" initialValues={{ diaVencimento: 10, garantia: 'fiador', indiceReajuste: 'igpm', multaRescisoriaAluguais: 3, taxaAdministracaoPercentual: 10, clausulaIds: [] }}>
           <div style={{ display: step === 0 ? 'block' : 'none' }}>
-            <Form.Item name="imovelId" label="Imóvel (somente disponíveis)" rules={[{ required: true, message: 'Selecione o imóvel' }]}>
+            <Form.Item name="imovelId" label="Imóvel (disponíveis para locação)" rules={[{ required: true, message: 'Selecione o imóvel' }]}>
               <Select
                 showSearch
                 optionFilterProp="label"
                 placeholder="Selecione o imóvel"
                 onChange={(v: number) => aoSelecionarImovel(v)}
-                options={(imoveisDisponiveis?.items ?? []).map((i) => ({
+                options={locacionaveis.map((i) => ({
                   value: i.id,
                   label: `${i.codigo} — ${i.endereco}, ${i.bairro} (${brl(i.valorAluguel)})`,
                 }))}

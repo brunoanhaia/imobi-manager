@@ -8,6 +8,7 @@ export interface ImovelResumo {
   codigo: string;
   titulo: string;
   tipo: string;
+  finalidade: string;
   bairro: string;
   cidade: string;
   uf: string;
@@ -15,7 +16,8 @@ export interface ImovelResumo {
   banheiros: number;
   vagas: number;
   areaUtil: number | null;
-  valorAluguel: number;
+  valorAluguel: number | null;
+  valorVenda: number | null;
   valorCondominio: number;
   valorIptu: number;
   fotoCapaId: number | null;
@@ -38,8 +40,11 @@ export interface Paged<T> {
 export interface Filtros {
   search?: string;
   tipo?: string;
-  valorDe?: string;
-  valorAte?: string;
+  finalidade?: string;
+  valorAluguelDe?: string;
+  valorAluguelAte?: string;
+  valorVendaDe?: string;
+  valorVendaAte?: string;
   quartosMin?: string;
   pagina?: number;
 }
@@ -48,8 +53,11 @@ function limpar(filtros: Filtros): Record<string, string> {
   const query: Record<string, string> = { token: TOKEN, tamanho: '12' };
   if (filtros.search) query.search = filtros.search;
   if (filtros.tipo) query.tipo = filtros.tipo;
-  if (filtros.valorDe) query.valorDe = filtros.valorDe;
-  if (filtros.valorAte) query.valorAte = filtros.valorAte;
+  if (filtros.finalidade) query.finalidade = filtros.finalidade;
+  if (filtros.valorAluguelDe) query.valorAluguelDe = filtros.valorAluguelDe;
+  if (filtros.valorAluguelAte) query.valorAluguelAte = filtros.valorAluguelAte;
+  if (filtros.valorVendaDe) query.valorVendaDe = filtros.valorVendaDe;
+  if (filtros.valorVendaAte) query.valorVendaAte = filtros.valorVendaAte;
   if (filtros.quartosMin) query.quartosMin = filtros.quartosMin;
   if (filtros.pagina && filtros.pagina > 1) query.pagina = String(filtros.pagina);
   return query;
@@ -109,6 +117,23 @@ export async function enviarLead(dados: {
 
 export const brl = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export const FINALIDADE_LABEL: Record<string, string> = {
+  locacao: 'Para alugar',
+  venda: 'Para vender',
+  ambas: 'Alugar ou comprar',
+};
+
+/** Preço principal do card: venda quando houver, senão aluguel com sufixo /mês. */
+export function precoPrincipal(i: { finalidade: string; valorAluguel: number | null; valorVenda: number | null }) {
+  if (i.finalidade !== 'locacao' && i.valorVenda) {
+    return { valor: brl(i.valorVenda), sufixo: '' };
+  }
+  if (i.valorAluguel) {
+    return { valor: brl(i.valorAluguel), sufixo: '/mês' };
+  }
+  return { valor: 'Consulte', sufixo: '' };
+}
 
 export const TIPO_LABEL: Record<string, string> = {
   apartamento: 'Apartamento',

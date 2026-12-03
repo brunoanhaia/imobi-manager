@@ -70,6 +70,8 @@ public class ImovelConfiguration : IEntityTypeConfiguration<Imovel>
         b.Property(x => x.ValorAluguel).HasPrecision(18, 2);
         b.Property(x => x.ValorCondominio).HasPrecision(18, 2);
         b.Property(x => x.ValorIptu).HasPrecision(18, 2);
+        b.Property(x => x.ValorVenda).HasPrecision(18, 2);
+        b.Property(x => x.Finalidade).HasConversion<int>();
         b.Property(x => x.TaxaAdministracaoPercentual).HasPrecision(5, 2);
         b.Property(x => x.AreaUtil).HasPrecision(10, 2);
         b.Property(x => x.AreaTotal).HasPrecision(10, 2);

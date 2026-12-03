@@ -73,7 +73,7 @@ internal static class VrsyncXml
 
         return new XElement("Listing",
             new XElement("ListingID", i.Codigo),
-            new XElement("TransactionType", "Rent"),
+            new XElement("TransactionType", TransactionTypeVrsync(i.Finalidade)),
             new XElement("Title", Titulo(i)),
             new XElement("Description", AnuncioTexto(i)),
             new XElement("DetailedType", TipoVrsync(i.TipoImovel)),
@@ -82,10 +82,7 @@ internal static class VrsyncXml
                 new XElement("State", i.Uf),
                 new XElement("City", i.Cidade),
                 new XElement("Neighborhood", i.Bairro)),
-            new XElement("Prices",
-                new XElement("RentalPrice", i.ValorAluguel.ToString("0.00")),
-                new XElement("CondoFee", i.ValorCondominio.ToString("0.00")),
-                new XElement("AnnualTax", (i.ValorIptu * 12).ToString("0.00"))),
+            Precos(i),
             new XElement("PropertyFeatures",
                 new XElement("Bedrooms", i.Quartos),
                 new XElement("Bathrooms", i.Banheiros),
@@ -106,7 +103,8 @@ internal static class VrsyncXml
     private static string Titulo(Imovel i)
     {
         if (!string.IsNullOrWhiteSpace(i.AnuncioTitulo)) return i.AnuncioTitulo.Trim();
-        var base_ = $"Aluguel {TipoVrsync(i.TipoImovel)} em {i.Bairro}";
+        var verbo = i.Finalidade == FinalidadeImovel.Venda ? "Venda" : "Aluguel";
+        var base_ = $"{verbo} {TipoVrsync(i.TipoImovel)} em {i.Bairro}";
         return base_.Length > 90 ? base_[..90] : base_;
     }
 
@@ -122,6 +120,34 @@ internal static class VrsyncXml
         TipoImovel.Rural => "Farm",
         _ => "Commercial",
     };
+
+    /// <summary>
+    /// RF-PORT-01/venda: TransactionType conforme a finalidade. Ambas vira "Rent|Sale"
+    /// (ambos os preços no mesmo anúncio — revalidar aceitação no onboarding do portal).
+    /// </summary>
+    private static string TransactionTypeVrsync(FinalidadeImovel finalidade) => finalidade switch
+    {
+        FinalidadeImovel.Venda => "Sale",
+        FinalidadeImovel.Ambas => "Rent|Sale",
+        _ => "Rent",
+    };
+
+    /// <summary>Preços por finalidade: RentalPrice quando locacionável, SalePrice quando vendável.</summary>
+    private static XElement Precos(Imovel i)
+    {
+        var precos = new XElement("Prices");
+        if (i.Finalidade is FinalidadeImovel.Locacao or FinalidadeImovel.Ambas)
+        {
+            precos.Add(new XElement("RentalPrice", i.ValorAluguel.ToString("0.00")));
+            precos.Add(new XElement("CondoFee", i.ValorCondominio.ToString("0.00")));
+            precos.Add(new XElement("AnnualTax", (i.ValorIptu * 12).ToString("0.00")));
+        }
+        if (i.Finalidade is FinalidadeImovel.Venda or FinalidadeImovel.Ambas)
+        {
+            precos.Add(new XElement("SalePrice", (i.ValorVenda ?? 0m).ToString("0.00")));
+        }
+        return precos;
+    }
 }
 
 /// <summary>Orquestra os adaptadores de portal (RF-PORT-01).</summary>

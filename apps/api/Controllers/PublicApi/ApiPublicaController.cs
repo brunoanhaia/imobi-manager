@@ -51,8 +51,11 @@ public class ApiPublicaController(
     public async Task<ActionResult<PagedResult<PublicImovelResumoDto>>> Imoveis(
         [FromQuery] string? search,
         [FromQuery] Domain.TipoImovel? tipo,
-        [FromQuery] decimal? valorDe,
-        [FromQuery] decimal? valorAte,
+        [FromQuery] Domain.FinalidadeImovel? finalidade,
+        [FromQuery] decimal? valorAluguelDe,
+        [FromQuery] decimal? valorAluguelAte,
+        [FromQuery] decimal? valorVendaDe,
+        [FromQuery] decimal? valorVendaAte,
         [FromQuery] int? quartosMin,
         [FromQuery] int? pagina,
         [FromQuery] int? tamanho)
@@ -60,7 +63,9 @@ public class ApiPublicaController(
         var chave = CacheKey("imoveis");
         if (cache.TryGetValue(chave, out PagedResult<PublicImovelResumoDto>? cached)) return Ok(cached);
 
-        var resultado = await publica.ListarAsync(search, tipo, valorDe, valorAte, quartosMin, pagina, tamanho);
+        var resultado = await publica.ListarAsync(
+            search, tipo, finalidade, valorAluguelDe, valorAluguelAte, valorVendaDe, valorVendaAte,
+            quartosMin, pagina, tamanho);
         cache.Set(chave, resultado, TimeSpan.FromSeconds(opts.Value.CacheSegundos));
         return Ok(resultado);
     }

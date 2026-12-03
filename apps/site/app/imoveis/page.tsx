@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { brl, fotoUrl, listarImoveis, TIPO_LABEL } from '@/lib/api';
+import { brl, FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
 
 export const metadata = {
   title: 'Imóveis para alugar',
@@ -18,8 +18,11 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
   const filtros = {
     search: texto(sp.search),
     tipo: texto(sp.tipo),
-    valorDe: texto(sp.valorDe),
-    valorAte: texto(sp.valorAte),
+    finalidade: texto(sp.finalidade),
+    valorAluguelDe: texto(sp.valorAluguelDe),
+    valorAluguelAte: texto(sp.valorAluguelAte),
+    valorVendaDe: texto(sp.valorVendaDe),
+    valorVendaAte: texto(sp.valorVendaAte),
     quartosMin: texto(sp.quartosMin),
     pagina: Number(texto(sp.pagina) ?? 1) || 1,
   };
@@ -32,8 +35,11 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
     const query = new URLSearchParams();
     if (filtros.search) query.set('search', filtros.search);
     if (filtros.tipo) query.set('tipo', filtros.tipo);
-    if (filtros.valorDe) query.set('valorDe', filtros.valorDe);
-    if (filtros.valorAte) query.set('valorAte', filtros.valorAte);
+    if (filtros.finalidade) query.set('finalidade', filtros.finalidade);
+    if (filtros.valorAluguelDe) query.set('valorAluguelDe', filtros.valorAluguelDe);
+    if (filtros.valorAluguelAte) query.set('valorAluguelAte', filtros.valorAluguelAte);
+    if (filtros.valorVendaDe) query.set('valorVendaDe', filtros.valorVendaDe);
+    if (filtros.valorVendaAte) query.set('valorVendaAte', filtros.valorVendaAte);
     if (filtros.quartosMin) query.set('quartosMin', filtros.quartosMin);
     if (novaPagina > 1) query.set('pagina', String(novaPagina));
     const qs = query.toString();
@@ -54,7 +60,15 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
           {/* Filtro como form nativo (GET) — sem JS obrigatório */}
           <form className="filtros" action="/imoveis" method="get">
             <div>
-              <label htmlFor="search">Onde você quer morar?</label>
+              <label htmlFor="finalidade">Quero</label>
+              <select id="finalidade" name="finalidade" defaultValue={filtros.finalidade ?? ''}>
+                <option value="">Alugar ou comprar</option>
+                <option value="locacao">Alugar</option>
+                <option value="venda">Comprar</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="search">Onde?</label>
               <input id="search" name="search" type="text" placeholder="Bairro, cidade ou título" defaultValue={filtros.search ?? ''} />
             </div>
             <div>
@@ -67,12 +81,12 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
               </select>
             </div>
             <div>
-              <label htmlFor="valorDe">Aluguel de (R$)</label>
-              <input id="valorDe" name="valorDe" type="number" min={0} placeholder="0" defaultValue={filtros.valorDe ?? ''} />
+              <label htmlFor="valorAluguelAte">Aluguel até (R$)</label>
+              <input id="valorAluguelAte" name="valorAluguelAte" type="number" min={0} placeholder="5.000" defaultValue={filtros.valorAluguelAte ?? ''} />
             </div>
             <div>
-              <label htmlFor="valorAte">Até (R$)</label>
-              <input id="valorAte" name="valorAte" type="number" min={0} placeholder="10.000" defaultValue={filtros.valorAte ?? ''} />
+              <label htmlFor="valorVendaAte">Venda até (R$)</label>
+              <input id="valorVendaAte" name="valorVendaAte" type="number" min={0} placeholder="2.000.000" defaultValue={filtros.valorVendaAte ?? ''} />
             </div>
             <div>
               <label htmlFor="quartosMin">Quartos (mín.)</label>
@@ -100,28 +114,34 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
             </div>
           ) : (
             <div className="grade">
-              {resultado.items.map((imovel) => (
-                <Link key={imovel.id} href={`/imoveis/${imovel.id}`} className="card">
-                  {imovel.fotoCapaId ? (
-                    <div className="foto">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={fotoUrl(imovel.fotoCapaId)} alt={imovel.titulo} />
+              {resultado.items.map((imovel) => {
+                const preco = precoPrincipal(imovel);
+                return (
+                  <Link key={imovel.id} href={`/imoveis/${imovel.id}`} className="card">
+                    {imovel.fotoCapaId ? (
+                      <div className="foto">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={fotoUrl(imovel.fotoCapaId)} alt={imovel.titulo} />
+                      </div>
+                    ) : (
+                      <div className="sem-foto">{TIPO_LABEL[imovel.tipo] ?? imovel.tipo}</div>
+                    )}
+                    <div className="corpo">
+                      <p className="titulo">{imovel.titulo}</p>
+                      <p className="local">
+                        <span className={`badge ${imovel.finalidade}`}>{FINALIDADE_LABEL[imovel.finalidade] ?? imovel.finalidade}</span>
+                        {' '}{imovel.bairro} — {imovel.cidade}/{imovel.uf}
+                      </p>
+                      <p className="preco">{preco.valor}<span style={{ fontSize: 12, color: 'var(--texto-suave)', fontWeight: 500 }}>{preco.sufixo}</span></p>
+                      <div className="detalhes">
+                        <span>{imovel.quartos} quartos</span>
+                        <span>{imovel.vagas} vagas</span>
+                        {imovel.areaUtil && <span>{imovel.areaUtil} m²</span>}
+                      </div>
                     </div>
-                  ) : (
-                    <div className="sem-foto">{TIPO_LABEL[imovel.tipo] ?? imovel.tipo}</div>
-                  )}
-                  <div className="corpo">
-                    <p className="titulo">{imovel.titulo}</p>
-                    <p className="local">{imovel.bairro} — {imovel.cidade}/{imovel.uf}</p>
-                    <p className="preco">{brl(imovel.valorAluguel)}<span style={{ fontSize: 12, color: 'var(--texto-suave)', fontWeight: 500 }}>/mês</span></p>
-                    <div className="detalhes">
-                      <span>{imovel.quartos} quartos</span>
-                      <span>{imovel.vagas} vagas</span>
-                      {imovel.areaUtil && <span>{imovel.areaUtil} m²</span>}
-                    </div>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
 

@@ -80,19 +80,19 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     {
         var client = await _api.ClienteAdminAsync();
 
-        // Pedro (id 4) está sem documentos no seed; imóvel 3 está disponível.
+        // Imóvel próprio para o teste (não disputa com outros fluxos).
+        var imovel = await CriarImovelLocavelAsync(client);
+
+        // Pedro (id 4) está sem documentos no seed.
         var resposta = await client.PostAsync("/api/contratos", ApiFixture.Json(new
         {
-            imovelId = 3,
+            imovelId = imovel,
             dataInicio = "2027-01-01",
             dataFim = "2027-12-31",
             diaVencimento = 10,
-            valorAluguel = 1800,
-            valorCondominio = 300,
-            valorIptu = 90,
-            taxaAdministracaoPercentual = 10,
+            valorAluguel = 4200,
             garantia = "caucao",
-            valorCaucao = 3600,
+            valorCaucao = 8400,
             indiceReajuste = "igpm",
             multaRescisoriaAluguais = 3,
             partes = new[] { new { pessoaId = 4, papel = "locatario" } },
@@ -114,17 +114,17 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     {
         var client = await _api.ClienteAdminAsync();
 
-        // Maria (id 3) tem documentos aprovados; sem fiador na partes → erro de garantia.
+        // Imóvel próprio para o teste; Maria (id 3) tem documentos aprovados,
+        // mas sem fiador nas partes → erro de garantia.
+        var imovel = await CriarImovelLocavelAsync(client);
+
         var resposta = await client.PostAsync("/api/contratos", ApiFixture.Json(new
         {
-            imovelId = 3,
+            imovelId = imovel,
             dataInicio = "2027-01-01",
             dataFim = "2027-12-31",
             diaVencimento = 10,
-            valorAluguel = 1800,
-            valorCondominio = 300,
-            valorIptu = 90,
-            taxaAdministracaoPercentual = 10,
+            valorAluguel = 4200,
             garantia = "fiador",
             indiceReajuste = "igpm",
             multaRescisoriaAluguais = 3,
@@ -331,5 +331,36 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         var clausulas = await ApiFixture.GetJsonAsync(corretora, "/api/clausulas?somenteAtivas=true");
 
         Assert.Equal(8, clausulas.GetArrayLength());
+    }
+
+    // ------------------------------------------------------------------ apoio
+
+    /// <summary>Cria um imóvel locacionável próprio (evita disputa entre testes).</summary>
+    private static async Task<int> CriarImovelLocavelAsync(HttpClient client)
+    {
+        var resposta = await client.PostAsync("/api/imoveis", ApiFixture.Json(new
+        {
+            tipoImovel = "apartamento",
+            proprietarioId = 1,
+            logradouro = "Rua Autônoma dos Testes",
+            numero = $"{Guid.NewGuid().ToString("N")[..6]}",
+            bairro = "Vila Teste",
+            cidade = "São Paulo",
+            uf = "SP",
+            cep = "04000-000",
+            quartos = 2,
+            banheiros = 1,
+            vagas = 1,
+            finalidade = "locacao",
+            valorAluguel = 2500,
+            valorVenda = 0,
+            valorCondominio = 0,
+            valorIptu = 0,
+            taxaAdministracaoPercentual = 10,
+            descricao = "Imóvel de teste autossuficiente.",
+        }));
+        resposta.EnsureSuccessStatusCode();
+        var imovel = await ApiFixture.LerJsonAsync(resposta);
+        return imovel.GetProperty("id").GetInt32();
     }
 }

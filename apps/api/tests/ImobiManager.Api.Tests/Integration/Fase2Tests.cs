@@ -76,8 +76,9 @@ public class Fase2Tests : IClassFixture<ApiFixture>
 
         Assert.Contains("<Listings>", xml);
         Assert.Contains("<ListingID>IM-00002</ListingID>", xml);
-        Assert.Contains("<TransactionType>Rent</TransactionType>", xml);
+        Assert.Contains("<TransactionType>Rent|Sale</TransactionType>", xml); // Ambas no seed
         Assert.Contains("<RentalPrice>4200.00</RentalPrice>", xml);
+        Assert.Contains("<SalePrice>2150000.00</SalePrice>", xml);
         Assert.Contains("<Neighborhood>Jardins</Neighborhood>", xml);
         Assert.DoesNotContain("IM-00003", xml); // OLX apenas
         Assert.DoesNotContain("IM-00001", xml); // locado não é anunciado

@@ -5,7 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useNavigate } from 'react-router-dom';
 import { ImoveisApi, PessoasApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
-import type { ImovelInput, ImovelResumo, StatusImovel, TipoImovel } from '../../api/types';
+import type { FinalidadeImovel, ImovelInput, ImovelResumo, StatusImovel, TipoImovel } from '../../api/types';
 import { brl, STATUS_IMOVEL, TIPO_IMOVEL } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -105,8 +105,17 @@ export default function ImovelList() {
           { title: 'Endereço', dataIndex: 'endereco' },
           { title: 'Bairro', dataIndex: 'bairro' },
           { title: 'Status', dataIndex: 'status', render: (s: StatusImovel) => <Tag color={statusColor[s]}>{STATUS_IMOVEL[s]}</Tag> },
+          {
+            title: 'Finalidade', dataIndex: 'finalidade',
+            render: (f: FinalidadeImovel) => (
+              <Tag color={f === 'venda' ? 'green' : f === 'ambas' ? 'gold' : 'blue'}>
+                {f === 'venda' ? 'Venda' : f === 'ambas' ? 'Locação e venda' : 'Locação'}
+              </Tag>
+            ),
+          },
           { title: 'Quartos', dataIndex: 'quartos' },
           { title: 'Aluguel', dataIndex: 'valorAluguel', render: brl },
+          { title: 'Venda', dataIndex: 'valorVenda', render: (v: number | null) => (v ? brl(v) : '—') },
           { title: 'Condomínio', dataIndex: 'valorCondominio', render: brl },
           ...(podeEditar
             ? [{ title: 'Ações', render: (_: unknown, r: ImovelResumo) => <Space onClick={(e) => e.stopPropagation()}><a onClick={() => abrirForm(r)}>editar</a></Space> }]
@@ -161,11 +170,54 @@ export default function ImovelList() {
             <Col span={8}><Form.Item name="areaUtil" label="Área útil (m²)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
             <Col span={8}><Form.Item name="areaTotal" label="Área total (m²)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
           </Row>
-          <Typography.Text type="secondary">Valores</Typography.Text>
           <Row gutter={12}>
-            <Col span={8}><Form.Item name="valorAluguel" label="Aluguel" rules={[{ required: true, message: 'Obrigatório' }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="valorCondominio" label="Condomínio" initialValue={0}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="valorIptu" label="IPTU" initialValue={0}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}>
+              <Form.Item name="finalidade" label="Finalidade" initialValue="locacao" rules={[{ required: true }]}>
+                <Select
+                  options={[
+                    { value: 'locacao', label: 'Locação' },
+                    { value: 'venda', label: 'Venda' },
+                    { value: 'ambas', label: 'Locação e venda' },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Typography.Text type="secondary">Valores</Typography.Text>
+          <Form.Item
+            noStyle
+            shouldUpdate={(prev, cur) => prev.finalidade !== cur.finalidade}
+          >
+            {({ getFieldValue }) => (
+              <Row gutter={12}>
+                {getFieldValue('finalidade') !== 'venda' && (
+                  <Col span={8}>
+                    <Form.Item
+                      name="valorAluguel"
+                      label="Aluguel"
+                      rules={getFieldValue('finalidade') === 'locacao' ? [{ required: true, message: 'Obrigatório para locação' }] : []}
+                    >
+                      <InputNumber min={0.01} precision={2} prefix="R$" style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                )}
+                {getFieldValue('finalidade') !== 'locacao' && (
+                  <Col span={8}>
+                    <Form.Item
+                      name="valorVenda"
+                      label="Preço de venda"
+                      rules={[{ required: true, message: 'Obrigatório para venda' }]}
+                    >
+                      <InputNumber min={0.01} precision={2} prefix="R$" style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                )}
+                <Col span={8}><Form.Item name="valorCondominio" label="Condomínio" initialValue={0}><InputNumber min={0} precision={2} prefix="R$" style={{ width: '100%' }} /></Form.Item></Col>
+              </Row>
+            )}
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={8}><Form.Item name="valorIptu" label="IPTU" initialValue={0}><InputNumber min={0} precision={2} prefix="R$" style={{ width: '100%' }} /></Form.Item></Col>
           </Row>
           <Row gutter={12}>
             <Col span={12}>

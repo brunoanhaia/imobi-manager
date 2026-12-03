@@ -79,6 +79,8 @@ public class ContratoService(
             ?? throw new NotFoundException("Imóvel não encontrado.");
         if (imovel.Status != StatusImovel.Disponivel)
             throw new ConflictException("O imóvel não está disponível para locação.");
+        if (imovel.Finalidade == FinalidadeImovel.Venda)
+            throw new ConflictException("O imóvel está disponível apenas para venda — contratos de locação exigem finalidade Locação ou Ambas.");
 
         // RF-CONT-01: datas e condições
         if (dto.DataFim <= dto.DataInicio)

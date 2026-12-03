@@ -126,6 +126,7 @@ export interface Checklist {
 
 export type TipoImovel = 'apartamento' | 'casa' | 'salaComercial' | 'loja' | 'galpao' | 'terreno' | 'rural';
 export type StatusImovel = 'disponivel' | 'locado' | 'reservado' | 'inativo';
+export type FinalidadeImovel = 'locacao' | 'venda' | 'ambas';
 
 export interface Foto {
   id: number;
@@ -138,12 +139,14 @@ export interface ImovelResumo {
   codigo: string;
   tipoImovel: TipoImovel;
   status: StatusImovel;
+  finalidade: FinalidadeImovel;
   endereco: string;
   bairro: string;
   cidade: string;
   quartos: number;
   vagas: number;
   valorAluguel: number;
+  valorVenda: number | null;
   valorCondominio: number;
   valorIptu: number;
   fotoCapaId: number | null;
@@ -154,6 +157,7 @@ export interface Imovel {
   codigo: string;
   tipoImovel: TipoImovel;
   status: StatusImovel;
+  finalidade: FinalidadeImovel;
   proprietario: PessoaResumo;
   logradouro: string;
   numero: string;
@@ -169,6 +173,7 @@ export interface Imovel {
   areaUtil: number | null;
   areaTotal: number | null;
   valorAluguel: number;
+  valorVenda: number | null;
   valorCondominio: number;
   valorIptu: number;
   taxaAdministracaoPercentual: number;
@@ -199,7 +204,9 @@ export interface ImovelInput {
   vagas: number;
   areaUtil?: number | null;
   areaTotal?: number | null;
+  finalidade: FinalidadeImovel;
   valorAluguel: number;
+  valorVenda?: number | null;
   valorCondominio: number;
   valorIptu: number;
   taxaAdministracaoPercentual: number;
