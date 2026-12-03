@@ -30,9 +30,13 @@ public class Imovel
     public decimal? AreaTotal { get; set; }
 
     // Valores
+    /// <summary>Finalidade da oferta (locação, venda ou ambas).</summary>
+    public FinalidadeImovel Finalidade { get; set; } = FinalidadeImovel.Locacao;
     public decimal ValorAluguel { get; set; }
     public decimal ValorCondominio { get; set; }
     public decimal ValorIptu { get; set; }
+    /// <summary>Preço de venda — obrigatório quando a finalidade inclui venda.</summary>
+    public decimal? ValorVenda { get; set; }
     /// <summary>Percentual da taxa de administração cobrado ao proprietário (ex.: 10 = 10%).</summary>
     public decimal TaxaAdministracaoPercentual { get; set; } = 10m;
 

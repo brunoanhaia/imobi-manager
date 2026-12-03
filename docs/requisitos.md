@@ -62,10 +62,13 @@ Matriz RBAC (rota → perfis permitidos):
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-IMO-01 | CRUD com endereço, características, valores (aluguel, condomínio, IPTU) e taxa de administração % | Aluguel ≤ 0 → 400; taxa fora de 0–100 → 400 | ✅ |
+| RF-IMO-01 | CRUD com endereço, características, finalidade (**Locação, Venda ou Ambas**), aluguel, venda, condomínio, IPTU e taxa de administração % | Locação exige aluguel > 0; Venda/Ambas exigem preço de venda > 0; taxa 0–100% | ✅ |
 | RF-IMO-02 | Código sequencial único (`IM-00001`) | Gerado pelo sistema, não editável | ✅ |
 | RF-IMO-03 | Fotos: múltiplas, 1 capa, ordenadas | JPG/PNG/WEBP ≤ 8 MB cada; primeira foto vira capa; remoção da capa promove a próxima | ✅ |
-| RF-IMO-04 | Status: Disponível, Locado, Reservado, Inativo | Imóvel só entra em contrato se Disponível; Locado ao criar contrato; Disponível ao encerrar | ✅ (status) 🔨 (ciclo) |
+| RF-IMO-04 | Status: Disponível, Locado, Reservado, Inativo | Imóvel só entra em contrato de locação se Disponível **e** finalidade Locação/Ambas; Locado ao criar contrato; Disponível ao encerrar | ✅ |
+| RF-IMO-05 | Contrato de locação **bloqueia** imóvel só-venda | **Dado** imóvel com finalidade Venda, **quando** POST /api/contratos, **então** 409 "disponível apenas para venda" | ✅ |
+| RF-IMO-06 | Feeds VRSync respeitam a finalidade | Ambas → `TransactionType Rent|Sale` com `RentalPrice` **e** `SalePrice`; Venda → `Sale` + `SalePrice` apenas | ✅ |
+| RF-IMO-07 | API pública v1 filtra por interesse: "alugar" inclui Ambas, "comprar" inclui Ambas | `?finalidade=locacao` exclui venda-only; `?finalidade=venda` exclui locação-only; ficha omite preço não aplicável (null) | ✅ |
 
 ## Módulo 4 — Documentos e análise cadastral (bloqueio)
 

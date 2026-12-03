@@ -17,9 +17,10 @@ public class ImoveisController(ImovelService service) : ControllerBase
         [FromQuery] string? search,
         [FromQuery] TipoImovel? tipo,
         [FromQuery] StatusImovel? status,
+        [FromQuery] FinalidadeImovel? finalidade,
         [FromQuery] int? pagina,
         [FromQuery] int? tamanho)
-        => Ok(await service.ListarAsync(search, tipo, status, pagina, tamanho));
+        => Ok(await service.ListarAsync(search, tipo, status, finalidade, pagina, tamanho));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ImovelDto>> Obter(int id)

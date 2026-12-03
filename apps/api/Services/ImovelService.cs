@@ -15,7 +15,7 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
     private static string? NuloSeVazio(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 
     public async Task<PagedResult<ImovelResumoDto>> ListarAsync(
-        string? search, TipoImovel? tipo, StatusImovel? status, int? pagina, int? tamanho)
+        string? search, TipoImovel? tipo, StatusImovel? status, FinalidadeImovel? finalidade, int? pagina, int? tamanho)
     {
         var (pag, tam) = Paging.Normalizar(pagina, tamanho);
         var query = db.Imoveis.AsNoTracking().AsQueryable();
@@ -31,15 +31,16 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         }
         if (tipo.HasValue) query = query.Where(i => i.TipoImovel == tipo.Value);
         if (status.HasValue) query = query.Where(i => i.Status == status.Value);
+        if (finalidade.HasValue) query = query.Where(i => i.Finalidade == finalidade.Value);
 
         var total = await query.CountAsync();
         var items = await query
             .OrderByDescending(i => i.CriadoEm)
             .Skip((pag - 1) * tam).Take(tam)
             .Select(i => new ImovelResumoDto(
-                i.Id, i.Codigo, i.TipoImovel, i.Status,
+                i.Id, i.Codigo, i.TipoImovel, i.Status, i.Finalidade,
                 i.Logradouro + ", " + i.Numero, i.Bairro, i.Cidade,
-                i.Quartos, i.Vagas, i.ValorAluguel, i.ValorCondominio, i.ValorIptu,
+                i.Quartos, i.Vagas, i.ValorAluguel, i.ValorVenda, i.ValorCondominio, i.ValorIptu,
                 i.Fotos.Where(f => f.Capa).Select(f => (int?)f.Id).FirstOrDefault()))
             .ToListAsync();
 
@@ -55,14 +56,14 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
             ?? throw new NotFoundException("Imóvel não encontrado.");
 
         return new ImovelDto(
-            imovel.Id, imovel.Codigo, imovel.TipoImovel, imovel.Status,
+            imovel.Id, imovel.Codigo, imovel.TipoImovel, imovel.Status, imovel.Finalidade,
             new PessoaResumoDto(imovel.Proprietario!.Id, imovel.Proprietario.Nome, imovel.Proprietario.TipoPessoa,
                 imovel.Proprietario.CpfCnpj, imovel.Proprietario.Email, imovel.Proprietario.Telefone,
                 imovel.Proprietario.Papeis, imovel.Proprietario.Ativo),
             imovel.Logradouro, imovel.Numero, imovel.Complemento, imovel.Bairro, imovel.Cidade,
             imovel.Uf, imovel.Cep, imovel.CondominioNome,
             imovel.Quartos, imovel.Banheiros, imovel.Vagas, imovel.AreaUtil, imovel.AreaTotal,
-            imovel.ValorAluguel, imovel.ValorCondominio, imovel.ValorIptu, imovel.TaxaAdministracaoPercentual,
+            imovel.ValorAluguel, imovel.ValorVenda, imovel.ValorCondominio, imovel.ValorIptu, imovel.TaxaAdministracaoPercentual,
             imovel.Descricao, imovel.ObservacoesInternas,
             imovel.AnuncioTitulo, imovel.AnuncioDescricao,
             imovel.PublicarZapVivaReal, imovel.PublicarOlx, imovel.PublicarSite,
@@ -179,6 +180,8 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
     {
         i.TipoImovel = dto.TipoImovel;
         i.ProprietarioId = dto.ProprietarioId;
+        i.Finalidade = dto.Finalidade;
+        i.ValorVenda = dto.ValorVenda;
         i.Logradouro = dto.Logradouro.Trim();
         i.Numero = dto.Numero.Trim();
         i.Complemento = NuloSeVazio(dto.Complemento);
@@ -204,8 +207,10 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         i.PublicarOlx = dto.PublicarOlx;
         i.PublicarSite = dto.PublicarSite;
 
-        if (i.ValorAluguel <= 0)
-            throw new ValidationException("O valor do aluguel deve ser maior que zero.");
+        if (i.Finalidade is FinalidadeImovel.Locacao or FinalidadeImovel.Ambas && i.ValorAluguel <= 0)
+            throw new ValidationException("Imóvel para locação exige valor de aluguel maior que zero.");
+        if (i.Finalidade is FinalidadeImovel.Venda or FinalidadeImovel.Ambas && (i.ValorVenda is null or <= 0))
+            throw new ValidationException("Imóvel para venda exige preço de venda maior que zero.");
         if (i.TaxaAdministracaoPercentual is < 0 or > 100)
             throw new ValidationException("A taxa de administração deve estar entre 0 e 100%.");
     }

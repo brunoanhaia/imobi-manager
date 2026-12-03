@@ -180,10 +180,12 @@ public static class DbInitializer
             ProprietarioId = proprietario2.Id,
             Logradouro = "Av. Atlântica", Numero = "456", Bairro = "Jardins", Cidade = "São Paulo", Uf = "SP",
             Cep = "01410-000", Quartos = 3, Banheiros = 3, Vagas = 2, AreaUtil = 180m, AreaTotal = 320m,
-            ValorAluguel = 4200m, ValorCondominio = 0m, ValorIptu = 350m, TaxaAdministracaoPercentual = 8m,
+            Finalidade = FinalidadeImovel.Ambas,
+            ValorAluguel = 4200m, ValorVenda = 2150000m, ValorCondominio = 0m, ValorIptu = 350m,
+            TaxaAdministracaoPercentual = 8m,
             Descricao = "Casa térrea com quintal amplo, churrasqueira e depósito externo.",
             AnuncioTitulo = "Casa ampla nos Jardins com quintal e churrasqueira",
-            AnuncioDescricao = "Excelente casa térrea nos Jardins: 3 dormitórios, quintal amplo com churrasqueira, depósito externo e 2 vagas. Pronta para morar.",
+            AnuncioDescricao = "Excelente casa térrea nos Jardins: 3 dormitórios, quintal amplo com churrasqueira, depósito externo e 2 vagas. Pronta para morar. Aceita locação ou venda.",
             PublicarZapVivaReal = true,
             PublicarSite = true
         };
@@ -195,9 +197,11 @@ public static class DbInitializer
             Bairro = "Centro", Cidade = "São Paulo", Uf = "SP", Cep = "01008-000",
             CondominioNome = "Ed. Comercial Central",
             Quartos = 0, Banheiros = 1, Vagas = 1, AreaUtil = 35m, AreaTotal = 38m,
-            ValorAluguel = 1800m, ValorCondominio = 300m, ValorIptu = 90m, TaxaAdministracaoPercentual = 10m,
+            Finalidade = FinalidadeImovel.Venda,
+            ValorAluguel = 0m, ValorVenda = 450000m, ValorCondominio = 300m, ValorIptu = 90m,
+            TaxaAdministracaoPercentual = 10m,
             Descricao = "Sala comercial equipada com ar-condicionado e cabeamento estruturado.",
-            AnuncioTitulo = "Sala comercial reformada no Centro com ar-condicionado",
+            AnuncioTitulo = "Sala comercial reformada no Centro — ótimo pé na porta",
             PublicarOlx = true
         };
         db.Imoveis.AddRange(imovel1, imovel2, imovel3);

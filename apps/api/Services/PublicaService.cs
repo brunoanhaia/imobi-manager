@@ -18,8 +18,8 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
         .Where(i => i.Status == StatusImovel.Disponivel && i.PublicarSite);
 
     public async Task<PagedResult<PublicImovelResumoDto>> ListarAsync(
-        string? search, TipoImovel? tipo, decimal? valorDe, decimal? valorAte,
-        int? quartosMin, int? pagina, int? tamanho)
+        string? search, TipoImovel? tipo, FinalidadeImovel? finalidade, decimal? valorAluguelDe, decimal? valorAluguelAte,
+        decimal? valorVendaDe, decimal? valorVendaAte, int? quartosMin, int? pagina, int? tamanho)
     {
         var (pag, tam) = Paging.Normalizar(pagina, tamanho);
         var query = BaseQuery.AsQueryable();
@@ -34,20 +34,32 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
                 || (i.AnuncioTitulo != null && i.AnuncioTitulo.ToLower().Contains(termo)));
         }
         if (tipo.HasValue) query = query.Where(i => i.TipoImovel == tipo.Value);
-        if (valorDe.HasValue) query = query.Where(i => i.ValorAluguel >= valorDe.Value);
-        if (valorAte.HasValue) query = query.Where(i => i.ValorAluguel <= valorAte.Value);
+        // Interresse do visitante: "alugar" (Locacao) inclui Ambas; "vender" (Venda) inclui Ambas.
+        if (finalidade == FinalidadeImovel.Locacao)
+            query = query.Where(i => i.Finalidade != FinalidadeImovel.Venda);
+        else if (finalidade == FinalidadeImovel.Venda)
+            query = query.Where(i => i.Finalidade != FinalidadeImovel.Locacao);
+        else if (finalidade.HasValue)
+            query = query.Where(i => i.Finalidade == finalidade.Value);
+        // Faixas de preço: aplicam apenas a imóveis com o preço correspondente.
+        if (valorAluguelDe.HasValue) query = query.Where(i => i.ValorAluguel >= valorAluguelDe.Value);
+        if (valorAluguelAte.HasValue) query = query.Where(i => i.ValorAluguel <= valorAluguelAte.Value);
+        if (valorVendaDe.HasValue) query = query.Where(i => i.ValorVenda != null && i.ValorVenda >= valorVendaDe.Value);
+        if (valorVendaAte.HasValue) query = query.Where(i => i.ValorVenda != null && i.ValorVenda <= valorVendaAte.Value);
         if (quartosMin is > 0) query = query.Where(i => i.Quartos >= quartosMin.Value);
 
         var total = await query.CountAsync();
         var items = await query
-            .OrderByDescending(i => i.ValorAluguel)
+            .OrderByDescending(i => i.ValorVenda ?? i.ValorAluguel)
             .Skip((pag - 1) * tam).Take(tam)
             .Select(i => new PublicImovelResumoDto(
                 i.Id, i.Codigo,
                 i.AnuncioTitulo ?? i.Descricao ?? i.Codigo,
-                i.TipoImovel, i.Bairro, i.Cidade, i.Uf,
+                i.TipoImovel, i.Finalidade.ToString().ToLowerInvariant(), i.Bairro, i.Cidade, i.Uf,
                 i.Quartos, i.Banheiros, i.Vagas, i.AreaUtil,
-                i.ValorAluguel, i.ValorCondominio, i.ValorIptu,
+                i.Finalidade == FinalidadeImovel.Venda ? null : i.ValorAluguel,
+                i.Finalidade == FinalidadeImovel.Locacao ? null : i.ValorVenda,
+                i.ValorCondominio, i.ValorIptu,
                 i.Fotos.Where(f => f.Capa).Select(f => (int?)f.Id).FirstOrDefault()
                     ?? i.Fotos.OrderBy(f => f.Ordem).Select(f => (int?)f.Id).FirstOrDefault()))
             .ToListAsync();
@@ -64,10 +76,13 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
             imovel.Id, imovel.Codigo,
             imovel.AnuncioTitulo ?? $"Imóvel em {imovel.Bairro}",
             imovel.AnuncioDescricao ?? imovel.Descricao ?? string.Empty,
-            imovel.TipoImovel, imovel.Bairro, imovel.Cidade, imovel.Uf, imovel.CondominioNome,
+            imovel.TipoImovel, imovel.Finalidade.ToString().ToLowerInvariant(),
+            imovel.Bairro, imovel.Cidade, imovel.Uf, imovel.CondominioNome,
             imovel.Quartos, imovel.Banheiros, imovel.Vagas,
             imovel.AreaUtil, imovel.AreaTotal,
-            imovel.ValorAluguel, imovel.ValorCondominio, imovel.ValorIptu,
+            imovel.Finalidade == FinalidadeImovel.Venda ? null : imovel.ValorAluguel,
+            imovel.Finalidade == FinalidadeImovel.Locacao ? null : imovel.ValorVenda,
+            imovel.ValorCondominio, imovel.ValorIptu,
             imovel.Fotos.OrderBy(f => f.Ordem).Select(f => f.Id).ToList());
     }
 
