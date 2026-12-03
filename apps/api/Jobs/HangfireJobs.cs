@@ -1,4 +1,5 @@
 using Hangfire;
+using ImobiManager.Api.Notificacoes;
 using ImobiManager.Api.Services;
 
 namespace ImobiManager.Api.Jobs;
@@ -7,6 +8,7 @@ namespace ImobiManager.Api.Jobs;
 public class HangfireJobs(
     FinanceiroService financeiro,
     ContratoService contratos,
+    NotificacaoService notificacoes,
     ILogger<HangfireJobs> logger)
 {
     [DisableConcurrentExecution(300)]
@@ -21,5 +23,12 @@ public class HangfireJobs(
     {
         var encerrados = await contratos.EncerrarContratosExpiradosAsync();
         logger.LogInformation("Contratos encerrados por vigência esgotada: {Total}", encerrados);
+    }
+
+    /// <summary>B4 — lembretes de vencimento e avisos de atraso por e-mail.</summary>
+    [DisableConcurrentExecution(300)]
+    public async Task NotificarVencimentosEAtrasosAsync()
+    {
+        await notificacoes.DispararDiarioAsync();
     }
 }

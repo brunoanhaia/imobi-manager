@@ -283,4 +283,32 @@ public class Fase2Tests : IClassFixture<ApiFixture>
             Assert.True(m.TryGetProperty("multaMora", out var multa) && multa.ValueKind == JsonValueKind.Null);
         }
     }
+
+    // ------------------------------------------------------------------ B4: notificações
+
+    [Fact]
+    public async Task Notificacoes_DisparoManual_RetornaContadores()
+    {
+        // Admin dispara manualmente: conta vencimentos (3 dias) e atrasadas.
+        var admin = await _api.ClienteAdminAsync();
+
+        var resposta = await admin.PostAsync("/api/notificacoes/disparar", content: null);
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var json = await ApiFixture.LerJsonAsync(resposta);
+        Assert.True(json.GetProperty("vencendo").GetInt32() >= 0);
+        Assert.True(json.GetProperty("atrasadas").GetInt32() >= 1, "seed tem 1 mensalidade atrasada");
+        // SMTP inativo nos testes → e-mails simulados (logados), enviadas = 0.
+        Assert.Equal(0, json.GetProperty("enviadas").GetInt32());
+    }
+
+    [Fact]
+    public async Task Notificacoes_CorretorNaoPode_Retorna403()
+    {
+        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+
+        var resposta = await corretora.PostAsync("/api/notificacoes/disparar", content: null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
 }
