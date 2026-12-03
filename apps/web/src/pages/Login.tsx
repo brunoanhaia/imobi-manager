@@ -33,19 +33,19 @@ export default function Login() {
         background: '#0f172a',
       }}
     >
-      <Card style={{ width: 380, boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>
+      <Card style={{ width: 'min(380px, calc(100vw - 32px))', boxShadow: '0 8px 24px rgba(0,0,0,.35)' }}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <Typography.Title level={3} style={{ margin: 0 }}>
             IMOBI<span style={{ color: '#1d4ed8' }}>MANAGER</span>
           </Typography.Title>
-          <Typography.Text type="secondary">Gestão de locação imobiliária</Typography.Text>
+          <Typography.Text type="secondary">Gestão de locação e venda imobiliária</Typography.Text>
         </div>
         <Form layout="vertical" onFinish={onFinish}>
           <Form.Item name="email" rules={[{ required: true, message: 'Informe o e-mail' }]}>
-            <Input prefix={<UserOutlined />} placeholder="E-mail" size="large" autoFocus />
+            <Input prefix={<UserOutlined />} placeholder="E-mail" size="large" autoFocus inputMode="email" autoComplete="username" />
           </Form.Item>
           <Form.Item name="senha" rules={[{ required: true, message: 'Informe a senha' }]}>
-            <Input.Password prefix={<LockOutlined />} placeholder="Senha" size="large" />
+            <Input.Password prefix={<LockOutlined />} placeholder="Senha" size="large" autoComplete="current-password" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block size="large" loading={loading}>
             Entrar

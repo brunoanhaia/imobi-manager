@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Space, Switch, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClausulasApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Clausula, ClausulaInput } from '../../api/types';
 import { dtHora } from '../../utils/format';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 export default function ClausulaList() {
   const { message } = AntApp.useApp();
@@ -52,12 +53,18 @@ export default function ClausulaList() {
       <Typography.Paragraph type="secondary">
         Cláusulas versionadas — o texto consolidado no contrato gerado nunca é alterado retroativamente.
       </Typography.Paragraph>
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data ?? []}
-        pagination={false}
-        columns={[
+        carregando={isLoading}
+        dados={data ?? []}
+        tituloCartao={(c) => (
+          <Space size={6} wrap>
+            <Tag>{c.ordem}</Tag>
+            <span>{c.titulo}</span>
+            <Tag>v{c.versao}</Tag>
+          </Space>
+        )}
+        colunas={[
           { title: 'Ordem', dataIndex: 'ordem', width: 70 },
           { title: 'Título', dataIndex: 'titulo' },
           { title: 'Texto', dataIndex: 'texto', render: (t: string) => <Typography.Paragraph ellipsis={{ rows: 2 }} style={{ margin: 0, maxWidth: 480 }}>{t}</Typography.Paragraph> },

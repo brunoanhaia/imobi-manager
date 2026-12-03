@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   App as AntApp, Button, Card, DatePicker, Descriptions, Modal,
-  Radio, Select, Space, Table, Tag, Upload, Typography,
+  Radio, Select, Space, Tag, Upload, Typography,
 } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import type { UploadFile } from 'antd';
@@ -12,6 +12,7 @@ import { apiError } from '../../api/client';
 import type { ChecklistItem, Documento, DocumentoStatus, DocumentoTipo } from '../../api/types';
 import { DOC_STATUS, DOC_TIPO, docStatusColor, dt, dtHora, papeisLabel, TIPO_PESSOA } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 function AnaliseModal({
   documento, onClose,
@@ -193,12 +194,16 @@ export default function PessoaDetail() {
           size="small"
           extra={<Typography.Text type="secondary">RG ou CNH: um dos dois basta para identificação</Typography.Text>}
         >
-          <Table
-            size="small"
+          <TabelaResponsiva
             rowKey="tipo"
-            pagination={false}
-            dataSource={checklist.itens}
-            columns={[
+            dados={checklist.itens}
+            tituloCartao={(r) => (
+              <Space size={6} wrap>
+                <span>{DOC_TIPO[r.tipo]}</span>
+                {r.exigido && <Tag>exigido</Tag>}
+              </Space>
+            )}
+            colunas={[
               {
                 title: 'Documento', dataIndex: 'tipo',
                 render: (t: DocumentoTipo, r) => (
@@ -224,9 +229,7 @@ export default function PessoaDetail() {
                   <Space>
                     <a onClick={() => abrirUpload(r.tipo)}>enviar novo</a>
                     {r.documentoId && (
-                      <>
-                        <a onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</a>
-                      </>
+                      <a onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</a>
                     )}
                   </Space>
                 ),
@@ -237,12 +240,16 @@ export default function PessoaDetail() {
       )}
 
       <Card title="Histórico de documentos" size="small">
-        <Table
-          size="small"
+        <TabelaResponsiva
           rowKey="id"
-          pagination={false}
-          dataSource={documentos ?? []}
-          columns={[
+          dados={documentos ?? []}
+          tituloCartao={(d) => (
+            <Space size={6} wrap>
+              <span>{DOC_TIPO[d.tipo]}</span>
+              <Tag color={docStatusColor(d.status)}>{DOC_STATUS[d.status]}</Tag>
+            </Space>
+          )}
+          colunas={[
             { title: 'Tipo', dataIndex: 'tipo', render: (t: DocumentoTipo) => DOC_TIPO[t] },
             { title: 'Status', dataIndex: 'status', render: (s: DocumentoStatus) => <Tag color={docStatusColor(s)}>{DOC_STATUS[s]}</Tag> },
             { title: 'Arquivo', dataIndex: 'nomeArquivoOriginal' },

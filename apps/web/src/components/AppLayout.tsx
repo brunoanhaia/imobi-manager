@@ -1,7 +1,8 @@
-import { Layout, Menu, Tag, Typography } from 'antd';
+import { useState } from 'react';
+import { Button, Drawer, Grid, Layout, Menu, Space, Tag, Typography } from 'antd';
 import {
   ApartmentOutlined, BankOutlined, ContainerOutlined, DashboardOutlined,
-  FileTextOutlined, LogoutOutlined, TeamOutlined, ThunderboltOutlined, UserOutlined,
+  FileTextOutlined, LogoutOutlined, MenuOutlined, TeamOutlined, ThunderboltOutlined, UserOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -13,6 +14,9 @@ export default function AppLayout() {
   const { usuario, logout, hasRole } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const telas = Grid.useBreakpoint();
+  const celular = !telas.lg;
+  const [menuAberto, setMenuAberto] = useState(false);
 
   const menus = [
     { key: '/', icon: <DashboardOutlined />, label: 'Dashboard' },
@@ -31,37 +35,83 @@ export default function AppLayout() {
       : []),
   ];
 
+  const irPara = (key: string) => {
+    navigate(key);
+    setMenuAberto(false);
+  };
+
+  const marca = (
+    <div className="app-marca">
+      IMOBI<span>MANAGER</span>
+    </div>
+  );
+
+  const menu = (
+    <Menu
+      theme="dark"
+      mode="inline"
+      selectedKeys={[location.pathname]}
+      items={menus}
+      onClick={({ key }) => irPara(key)}
+    />
+  );
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <Sider theme="dark" breakpoint="lg" collapsedWidth={0}>
-        <div style={{ color: '#fff', padding: 20, fontWeight: 700, fontSize: 16, letterSpacing: 0.5 }}>
-          IMOBI<span style={{ color: '#60a5fa' }}>MANAGER</span>
-        </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={[location.pathname]}
-          items={menus}
-          onClick={({ key }) => navigate(key)}
-        />
-      </Sider>
-      <Layout>
-        <Header
-          style={{
-            background: '#fff',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: 12,
-            paddingInline: 24,
-            borderBottom: '1px solid #f0f0f0',
-          }}
+      {!celular && (
+        <Sider theme="dark" breakpoint="lg" collapsedWidth={0}>
+          {marca}
+          {menu}
+        </Sider>
+      )}
+
+      {celular && (
+        <Drawer
+          placement="left"
+          open={menuAberto}
+          onClose={() => setMenuAberto(false)}
+          width={260}
+          closable={false}
+          styles={{ body: { padding: 0, background: '#001529' } }}
         >
-          <Typography.Text strong>{usuario?.nome}</Typography.Text>
-          {usuario && <Tag color={usuario.role === 'Admin' ? 'geekblue' : usuario.role === 'Financeiro' ? 'green' : 'blue'}>{ROLE_LABEL[usuario.role]}</Tag>}
-          <LogoutOutlined onClick={logout} style={{ cursor: 'pointer', fontSize: 16 }} title="Sair" />
+          {marca}
+          {menu}
+        </Drawer>
+      )}
+
+      <Layout>
+        <Header className="app-header">
+          <div className="app-header-esquerda">
+            {celular && (
+              <Button
+                type="text"
+                icon={<MenuOutlined />}
+                aria-label="Abrir menu"
+                onClick={() => setMenuAberto(true)}
+                className="app-menu-botao"
+              />
+            )}
+            {celular && (
+              <Typography.Text strong className="app-header-marca">
+                IMOBI<span>MANAGER</span>
+              </Typography.Text>
+            )}
+          </div>
+
+          <Space size={8} className="app-header-usuario">
+            <Typography.Text strong ellipsis className="app-header-nome">
+              {usuario?.nome}
+            </Typography.Text>
+            {usuario && (
+              <Tag color={usuario.role === 'Admin' ? 'geekblue' : usuario.role === 'Financeiro' ? 'green' : 'blue'}>
+                {ROLE_LABEL[usuario.role]}
+              </Tag>
+            )}
+            <Button type="text" icon={<LogoutOutlined />} onClick={logout} aria-label="Sair" title="Sair" />
+          </Space>
         </Header>
-        <Content style={{ padding: 24, background: '#f5f5f5' }}>
+
+        <Content className="app-content">
           <Outlet />
         </Content>
       </Layout>

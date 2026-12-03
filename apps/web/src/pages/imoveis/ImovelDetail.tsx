@@ -90,12 +90,13 @@ export default function ImovelDetail() {
           podeEditar && (
             <Space>
               <Upload
-                accept=".jpg,.jpeg,.png,.webp"
+                accept="image/*"
+                capture="environment"
                 multiple
                 showUploadList={false}
                 beforeUpload={(f) => { setArquivos((prev) => [...prev, f]); return false; }}
               >
-                <Button icon={<UploadOutlined />}>Adicionar fotos (JPG/PNG/WEBP)</Button>
+                <Button icon={<UploadOutlined />}>Adicionar fotos (câmera ou galeria)</Button>
               </Upload>
               {arquivos.length > 0 && (
                 <Button type="primary" onClick={() => uploadFotos.mutate()} loading={uploadFotos.isPending}>

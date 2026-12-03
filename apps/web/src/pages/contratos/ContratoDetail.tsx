@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   App as AntApp, Button, Card, Collapse, DatePicker, Descriptions, Form, Input,
-  InputNumber, Modal, Space, Table, Tag, Typography,
+  InputNumber, Modal, Space, Tag, Typography,
 } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import {
 } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
 import VistoriasCard from './VistoriasCard';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 export default function ContratoDetail() {
   const { id } = useParams<{ id: string }>();
@@ -113,7 +114,7 @@ export default function ContratoDetail() {
           </Space>
         }
         extra={
-          <Space>
+          <Space wrap>
             <Button icon={<DownloadOutlined />} onClick={() => pdf.mutate()} loading={pdf.isPending}>
               PDF do contrato
             </Button>
@@ -168,12 +169,18 @@ export default function ContratoDetail() {
       </Card>
 
       <Card title="Mensalidades geradas" size="small">
-        <Table
-          size="small"
+        <TabelaResponsiva
           rowKey="id"
-          dataSource={mensalidades?.items ?? []}
-          pagination={{ current: pagina, pageSize: 12, total: mensalidades?.total ?? 0, onChange: setPagina }}
-          columns={[
+          dados={mensalidades?.items ?? []}
+          paginacao={{ current: pagina, pageSize: 12, total: mensalidades?.total ?? 0, onChange: setPagina }}
+          tituloCartao={(m) => (
+            <Space size={6} wrap>
+              <span>#{m.sequencia} — {competencia(m.competencia)}</span>
+              <Tag color={statusColor(m.status)}>{MENSALIDADE_STATUS[m.status]}</Tag>
+              <strong>{brl(m.valorTotal)}</strong>
+            </Space>
+          )}
+          colunas={[
             { title: 'Seq.', dataIndex: 'sequencia', width: 60 },
             { title: 'Competência', dataIndex: 'competencia', render: competencia },
             { title: 'Vencimento', dataIndex: 'vencimento', render: dt },
@@ -202,12 +209,17 @@ export default function ContratoDetail() {
 
       {contrato.reajustes.length > 0 && (
         <Card title="Histórico de reajustes" size="small">
-          <Table
-            size="small"
+          <TabelaResponsiva
             rowKey="id"
-            pagination={false}
-            dataSource={contrato.reajustes}
-            columns={[
+            dados={contrato.reajustes}
+            tituloCartao={(r) => (
+              <Space size={6} wrap>
+                <span>{competencia(r.competencia)}</span>
+                <Tag>{r.percentual}%</Tag>
+                <span>{brl(r.valorAnterior)} → <strong>{brl(r.valorNovo)}</strong></span>
+              </Space>
+            )}
+            colunas={[
               { title: 'A partir de', dataIndex: 'competencia', render: competencia },
               { title: 'Índice', dataIndex: 'indice', render: (i: keyof typeof INDICE) => INDICE[i] },
               { title: 'Percentual', dataIndex: 'percentual', render: (p: number) => `${p}%` },
@@ -247,7 +259,7 @@ function EncerrarModal({ onConfirm }: { onConfirm: (v: { dataEfetiva: string; mo
             label="Data efetiva da desocupação"
             rules={[{ required: true, message: 'Obrigatório' }]}
           >
-            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+            <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="motivo" label="Motivo (opcional)">
             <Input.TextArea rows={2} placeholder="Ex.: acordo entre as partes, mudança da locatária…" />
@@ -288,7 +300,7 @@ function RenovarModal({
       >
         <Form form={form} layout="vertical" initialValues={{ novaDataFim: dayjs(dataFimAtual).add(12, 'month') }}>
           <Form.Item name="novaDataFim" label="Nova data final" rules={[{ required: true, message: 'Obrigatório' }]}>
-            <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+            <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item name="novoValorAluguel" label="Novo aluguel (opcional — atualiza pendentes)">
             <InputNumber min={0.01} precision={2} prefix="R$" style={{ width: '100%' }} />
@@ -341,7 +353,7 @@ function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v
             label="Competência a partir da qual vale o novo valor"
             rules={[{ required: true, message: 'Obrigatório' }]}
           >
-            <DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(limite, 'month')} />
+            <DatePicker picker="month" format="MM/YYYY" placeholder="MM/AAAA" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(limite, 'month')} />
           </Form.Item>
           <Form.Item
             name="percentual"

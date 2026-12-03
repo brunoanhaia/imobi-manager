@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   App as AntApp, Button, Card, Col, Drawer, Form, Input, Modal,
-  Row, Select, Space, Table, Tag, Timeline, Typography,
+  Row, Select, Space, Tag, Timeline, Typography,
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { LeadsApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Lead, LeadManualInput, LeadResumo, LeadStatus } from '../../api/types';
 import { dtHora, LEAD_ORIGEM, LEAD_STATUS, leadOrigemColor, leadStatusColor } from '../../utils/format';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 export default function LeadList() {
   const { message } = AntApp.useApp();
@@ -80,7 +81,7 @@ export default function LeadList() {
         </Button>
       }
     >
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Space className="filtros-responsivos" style={{ marginBottom: 16 }} wrap>
         <Select
           placeholder="Status" allowClear style={{ width: 170 }} value={filtros.status}
           onChange={(v) => { setPagina(1); setFiltros((f) => ({ ...f, status: v })); }}
@@ -98,13 +99,25 @@ export default function LeadList() {
         />
       </Space>
 
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data?.items ?? []}
-        pagination={{ current: pagina, pageSize: 20, total: data?.total ?? 0, onChange: setPagina, showTotal: (t) => `${t} lead(s)` }}
-        onRow={(r) => ({ onClick: () => abrirDetalhe(r.id), style: { cursor: 'pointer' } })}
-        columns={[
+        carregando={isLoading}
+        dados={data?.items ?? []}
+        paginacao={{
+          current: pagina,
+          pageSize: 20,
+          total: data?.total ?? 0,
+          onChange: setPagina,
+          showTotal: (t) => `${t} lead(s)`,
+        }}
+        onRowClick={(r) => abrirDetalhe(r.id)}
+        tituloCartao={(r) => (
+          <Space size={6} wrap>
+            <span>{r.nome}</span>
+            <Tag color={leadStatusColor(r.status)}>{LEAD_STATUS[r.status]}</Tag>
+          </Space>
+        )}
+        colunas={[
           { title: 'Nome', dataIndex: 'nome' },
           { title: 'Contato', render: (_: unknown, r: LeadResumo) => r.email ?? r.telefone ?? '—' },
           { title: 'Origem', dataIndex: 'origem', render: (o: string) => <Tag color={leadOrigemColor(o)}>{LEAD_ORIGEM[o]}</Tag> },

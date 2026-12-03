@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Alert, App as AntApp, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
-  Popconfirm, Select, Space, Table, Tag, Typography,
+  Popconfirm, Select, Space, Tag, Typography,
 } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { apiError } from '../../api/client';
 import type { Mensalidade, MensalidadeStatus } from '../../api/types';
 import { brl, competencia, dt, FORMA_PAGAMENTO, MENSALIDADE_STATUS, statusColor } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 export default function FinanceiroList() {
   const { hasRole } = useAuth();
@@ -100,7 +101,7 @@ export default function FinanceiroList() {
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       {podePrestacao && (
         <Card title="Prestação de contas e informes ao proprietário" size="small">
-          <Space wrap>
+          <Space className="filtros-responsivos" wrap>
             <DatePicker
               picker="month"
               format="MM/YYYY"
@@ -151,7 +152,7 @@ export default function FinanceiroList() {
         title="Financeiro — mensalidades"
         extra={<Typography.Text type="secondary">Repasse líquido = aluguel − taxa de administração</Typography.Text>}
       >
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Space className="filtros-responsivos" style={{ marginBottom: 16 }} wrap>
         <Select
           placeholder="Status"
           allowClear
@@ -188,12 +189,26 @@ export default function FinanceiroList() {
         />
       </Space>
 
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data?.items ?? []}
-        pagination={{ current: pagina, pageSize: 20, total: data?.total ?? 0, onChange: setPagina, showTotal: (t) => `${t} mensalidade(s)` }}
-        columns={[
+        carregando={isLoading}
+        dados={data?.items ?? []}
+        camposVisiveis={5}
+        paginacao={{
+          current: pagina,
+          pageSize: 20,
+          total: data?.total ?? 0,
+          onChange: setPagina,
+          showTotal: (t) => `${t} mensalidade(s)`,
+        }}
+        tituloCartao={(m) => (
+          <Space size={6} wrap>
+            <Link to={`/contratos/${m.contratoId}`} onClick={(e) => e.stopPropagation()}>{m.contratoNumero}</Link>
+            <Tag color={statusColor(m.status)}>{MENSALIDADE_STATUS[m.status]}</Tag>
+            <strong>{brl(m.valorTotal)}</strong>
+          </Space>
+        )}
+        colunas={[
           { title: 'Contrato', dataIndex: 'contratoNumero', render: (n, r) => <Link to={`/contratos/${r.contratoId}`}>{n}</Link> },
           { title: 'Imóvel', dataIndex: 'imovelEndereco' },
           { title: 'Locatário', dataIndex: 'locatarioNome' },
@@ -339,7 +354,7 @@ function BaixaModal({
       >
         <Space size="large" style={{ display: 'flex' }} wrap>
           <Form.Item name="dataPagamento" label="Data do pagamento" rules={[{ required: true }]}>
-            <DatePicker format="DD/MM/YYYY" disabledDate={(d) => d.isAfter(dayjs())} />
+            <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" disabledDate={(d) => d.isAfter(dayjs())} />
           </Form.Item>
           <Form.Item name="valorPago" label="Valor pago" rules={[{ required: true }]}>
             <InputNumber min={0.01} precision={2} prefix="R$" />

@@ -24,14 +24,24 @@ export default async function Home() {
             </div>
           ) : (
             <div className="grade">
-              {destaques.items.map((imovel) => {
+              {destaques.items.map((imovel, indice) => {
                 const preco = precoPrincipal(imovel);
+                const capa = imovel.fotoCapaId;
                 return (
                   <Link key={imovel.id} href={`/imoveis/${imovel.id}`} className="card">
-                    {imovel.fotoCapaId ? (
+                    {capa ? (
                       <div className="foto">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={fotoUrl(imovel.fotoCapaId)} alt={imovel.titulo} />
+                        <img
+                          src={fotoUrl(capa)}
+                          alt={imovel.titulo}
+                          width={640}
+                          height={400}
+                          loading={indice === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          fetchPriority={indice === 0 ? 'high' : undefined}
+                          sizes="(max-width: 560px) 100vw, (max-width: 1120px) 33vw, 360px"
+                        />
                       </div>
                     ) : (
                       <div className="sem-foto">{TIPO_LABEL[imovel.tipo] ?? imovel.tipo}</div>

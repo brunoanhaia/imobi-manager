@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import './globals.css';
 
@@ -8,10 +8,16 @@ const EMAIL = process.env.NEXT_PUBLIC_EMPRESA_EMAIL ?? 'contato@horizonteimoveis
 
 export const metadata: Metadata = {
   title: {
-    default: `${EMPRESA} — Imóveis para alugar`,
+    default: `${EMPRESA} — Imóveis para alugar e comprar`,
     template: `%s | ${EMPRESA}`,
   },
-  description: `Imóveis para locação em ${EMPRESA}: casas, apartamentos e comerciais. Fale com nossos corretores.`,
+  description: `Imóveis para locação e venda em ${EMPRESA}: casas, apartamentos e comerciais. Fale com nossos corretores.`,
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0f172a',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +33,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <nav>
               <Link href="/">Início</Link>
               <Link href="/imoveis">Imóveis</Link>
-              <a href={`tel:${TELEFONE.replace(/\D/g, '')}`}>{TELEFONE}</a>
+              <a href={`tel:${TELEFONE.replace(/\D/g, '')}`} aria-label={`Ligar para ${TELEFONE}`}>
+                <span className="telefone-curto">Ligar</span>
+                <span className="telefone-completo">{TELEFONE}</span>
+              </a>
             </nav>
           </div>
         </header>

@@ -153,6 +153,8 @@ export default function ContratoWizard() {
     <Space direction="vertical" style={{ width: '100%' }} size="middle">
       <Card title="Novo contrato de locação">
         <Steps
+          size="small"
+          responsive
           current={step}
           onChange={irPara}
           items={[
@@ -202,21 +204,21 @@ export default function ContratoWizard() {
               />
             </Form.Item>
             {imovelInfo && (
-              <Descriptions size="small" bordered column={3} style={{ marginBottom: 16 }}>
+              <Descriptions size="small" bordered column={{ xs: 1, md: 3 }} style={{ marginBottom: 16 }}>
                 <Descriptions.Item label="Tipo">{TIPO_IMOVEL[imovelInfo.tipoImovel]}</Descriptions.Item>
                 <Descriptions.Item label="Proprietário">{imovelInfo.proprietario.nome}</Descriptions.Item>
                 <Descriptions.Item label="Taxa adm.">{imovelInfo.taxaAdministracaoPercentual}%</Descriptions.Item>
               </Descriptions>
             )}
-            <Space size="large" style={{ display: 'flex' }}>
+            <Space size="large" wrap style={{ display: 'flex' }}>
               <Form.Item name="dataInicio" label="Início da locação" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <DatePicker format="DD/MM/YYYY" />
+                <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" />
               </Form.Item>
               <Form.Item name="dataFim" label="Fim da locação" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <DatePicker format="DD/MM/YYYY" />
+                <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" />
               </Form.Item>
               <Form.Item name="diaVencimento" label="Dia de vencimento (1–28)" rules={[{ required: true }]}>
-                <InputNumber min={1} max={28} />
+                <InputNumber min={1} max={28} inputMode="numeric" style={{ width: '100%' }} />
               </Form.Item>
             </Space>
             <Typography.Text type="secondary">
@@ -225,18 +227,18 @@ export default function ContratoWizard() {
           </div>
 
           <div style={{ display: step === 1 ? 'block' : 'none' }}>
-            <Space size="large" style={{ display: 'flex' }} wrap>
+            <Space size="large" wrap style={{ display: 'flex' }}>
               <Form.Item name="valorAluguel" label="Aluguel" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <InputNumber min={0.01} precision={2} prefix="R$" />
+                <InputNumber min={0.01} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="valorCondominio" label="Condomínio">
-                <InputNumber min={0} precision={2} prefix="R$" />
+                <InputNumber min={0} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="valorIptu" label="IPTU">
-                <InputNumber min={0} precision={2} prefix="R$" />
+                <InputNumber min={0} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
               </Form.Item>
               <Form.Item name="taxaAdministracaoPercentual" label="Taxa adm. (%)" rules={[{ required: true }]}>
-                <InputNumber min={0} max={100} precision={2} addonAfter="%" />
+                <InputNumber min={0} max={100} precision={2} addonAfter="%" inputMode="decimal" style={{ width: '100%' }} />
               </Form.Item>
             </Space>
             <Form.Item name="garantia" label="Garantia" rules={[{ required: true }]}>
@@ -248,7 +250,7 @@ export default function ContratoWizard() {
             </Form.Item>
             {garantia === 'caucao' && (
               <Form.Item name="valorCaucao" label="Valor da caução" rules={[{ required: true, message: 'Informe o valor da caução' }]}>
-                <InputNumber min={0.01} precision={2} prefix="R$" />
+                <InputNumber min={0.01} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
               </Form.Item>
             )}
             {garantia === 'seguroFianca' && (
@@ -256,17 +258,17 @@ export default function ContratoWizard() {
                 <Input />
               </Form.Item>
             )}
-            <Space size="large" style={{ display: 'flex' }} wrap>
+            <Space size="large" wrap style={{ display: 'flex' }}>
               <Form.Item name="indiceReajuste" label="Reajuste anual por" rules={[{ required: true }]}>
                 <Select style={{ width: 180 }} options={Object.entries(INDICE).map(([v, l]) => ({ value: v, label: l }))} />
               </Form.Item>
               {indice === 'percentualFixo' && (
                 <Form.Item name="percentualReajusteFixo" label="Percentual fixo (%)" rules={[{ required: true, message: 'Informe o percentual' }]}>
-                  <InputNumber min={0.01} max={100} precision={2} addonAfter="%" />
+                  <InputNumber min={0.01} max={100} precision={2} addonAfter="%" inputMode="decimal" style={{ width: '100%' }} />
                 </Form.Item>
               )}
               <Form.Item name="multaRescisoriaAluguais" label="Multa rescisória (aluguéis)" rules={[{ required: true }]}>
-                <InputNumber min={0} max={12} />
+                <InputNumber min={0} max={12} inputMode="numeric" style={{ width: '100%' }} />
               </Form.Item>
             </Space>
             <Typography.Text>Total mensal ao locatário: <strong>{brl(totalMensal)}</strong></Typography.Text>
@@ -318,7 +320,7 @@ export default function ContratoWizard() {
 
           <div style={{ display: step === 4 ? 'block' : 'none' }}>
             {imovelInfo && valores && (
-              <Descriptions bordered column={2} size="small">
+              <Descriptions bordered column={{ xs: 1, md: 2 }} size="small">
                 <Descriptions.Item label="Imóvel">{imovelInfo.codigo} — {imovelInfo.logradouro}, {imovelInfo.numero}</Descriptions.Item>
                 <Descriptions.Item label="Proprietário">{imovelInfo.proprietario.nome}</Descriptions.Item>
                 <Descriptions.Item label="Vigência">{form.getFieldValue('dataInicio')?.format('DD/MM/YYYY')} → {form.getFieldValue('dataFim')?.format('DD/MM/YYYY')}</Descriptions.Item>
@@ -336,7 +338,7 @@ export default function ContratoWizard() {
           </div>
         </Form>
 
-        <Space style={{ marginTop: 24 }}>
+        <Space style={{ marginTop: 24 }} wrap>
           {step > 0 && <Button onClick={() => irPara(step - 1)}>Voltar</Button>}
           {step < 4 && <Button type="primary" onClick={() => irPara(step + 1)}>Avançar</Button>}
           {step === 4 && (

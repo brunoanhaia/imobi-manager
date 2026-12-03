@@ -1,9 +1,10 @@
-import { Card, Col, Empty, Row, Statistic, Table, Tag, Typography } from 'antd';
+import { Card, Col, Empty, Row, Space, Statistic, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { DashboardApi } from '../api/endpoints';
 import { brl, competencia, DOC_TIPO, dt, MENSALIDADE_STATUS, papeisLabel, statusColor } from '../utils/format';
 import type { Dashboard as DashboardData, MensalidadeStatus } from '../api/types';
+import TabelaResponsiva from '../components/TabelaResponsiva';
 
 export default function Dashboard() {
   const { data, isLoading } = useQuery<DashboardData>({ queryKey: ['dashboard'], queryFn: DashboardApi.montar });
@@ -15,10 +16,10 @@ export default function Dashboard() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}><Card><Statistic title="Imóveis disponíveis" value={data.imoveisDisponiveis} /></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Imóveis locados" value={data.imoveisLocados} /></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Contratos ativos" value={data.contratosAtivos} /></Card></Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Imóveis disponíveis" value={data.imoveisDisponiveis} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Imóveis locados" value={data.imoveisLocados} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Contratos ativos" value={data.contratosAtivos} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Statistic
               title="Leads novos"
@@ -28,11 +29,11 @@ export default function Dashboard() {
             />
           </Card>
         </Col>
-        <Col xs={12} md={6}><Card><Statistic title="Receita prevista do mês" value={data.receitaMensalPrevista} precision={2} prefix="R$" valueStyle={{ color: '#166534' }} /></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="A vencer (30 dias)" value={data.mensalidadesAVencer} suffix={`— ${brl(data.valorAVencer)}`} /></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Vencidas" value={data.mensalidadesVencidas} valueStyle={{ color: '#dc2626' }} suffix={`— ${brl(data.valorVencido)}`} /></Card></Col>
-        <Col xs={12} md={6}><Card><Statistic title="Arrecadado no mês" value={data.arrecadadoMesAtual} precision={2} prefix="R$" /></Card></Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Receita prevista do mês" value={data.receitaMensalPrevista} precision={2} prefix="R$" valueStyle={{ color: '#166534' }} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="A vencer (30 dias)" value={data.mensalidadesAVencer} suffix={`— ${brl(data.valorAVencer)}`} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Vencidas" value={data.mensalidadesVencidas} valueStyle={{ color: '#dc2626' }} suffix={`— ${brl(data.valorVencido)}`} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card><Statistic title="Arrecadado no mês" value={data.arrecadadoMesAtual} precision={2} prefix="R$" /></Card></Col>
+        <Col xs={24} sm={12} lg={6}>
           <Card>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>Arrecadação (6 meses)</Typography.Text>
             <div style={{ marginTop: 8 }}>
@@ -51,12 +52,16 @@ export default function Dashboard() {
         {data.proximasMensalidades.length === 0 ? (
           <Empty description="Nada a vencer" image={Empty.PRESENTED_IMAGE_SIMPLE} />
         ) : (
-          <Table
-            size="small"
+          <TabelaResponsiva
             rowKey="mensalidadeId"
-            pagination={false}
-            dataSource={data.proximasMensalidades}
-            columns={[
+            dados={data.proximasMensalidades}
+            tituloCartao={(m) => (
+              <Space size={6} wrap>
+                <span>{m.locatarioNome}</span>
+                <Tag color={statusColor(m.status)}>{MENSALIDADE_STATUS[m.status]}</Tag>
+              </Space>
+            )}
+            colunas={[
               { title: 'Locatário', dataIndex: 'locatarioNome' },
               { title: 'Imóvel', dataIndex: 'imovelEndereco' },
               { title: 'Vencimento', dataIndex: 'vencimento', render: dt },
@@ -73,12 +78,16 @@ export default function Dashboard() {
             {data.contratosAExpirar.length === 0 ? (
               <Empty description="Nenhum contrato expirando" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
-              <Table
-                size="small"
+              <TabelaResponsiva
                 rowKey="contratoId"
-                pagination={false}
-                dataSource={data.contratosAExpirar}
-                columns={[
+                dados={data.contratosAExpirar}
+                tituloCartao={(c) => (
+                  <Space size={6} wrap>
+                    <Link to={`/contratos/${c.contratoId}`}>{c.numero}</Link>
+                    <Tag color={c.diasRestantes <= 30 ? 'orange' : 'default'}>{c.diasRestantes} dias</Tag>
+                  </Space>
+                )}
+                colunas={[
                   {
                     title: 'Contrato', dataIndex: 'numero',
                     render: (n, r) => <Link to={`/contratos/${r.contratoId}`}>{n}</Link>,
@@ -96,12 +105,16 @@ export default function Dashboard() {
             {data.pendenciasDocumentais.length === 0 ? (
               <Empty description="Nenhuma pendência" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
-              <Table
-                size="small"
+              <TabelaResponsiva
                 rowKey="pessoaId"
-                pagination={false}
-                dataSource={data.pendenciasDocumentais}
-                columns={[
+                dados={data.pendenciasDocumentais}
+                tituloCartao={(p) => (
+                  <Space size={6} wrap>
+                    <Link to={`/pessoas/${p.pessoaId}`}>{p.nome}</Link>
+                    <span>{papeisLabel(p.papeis)}</span>
+                  </Space>
+                )}
+                colunas={[
                   {
                     title: 'Pessoa', dataIndex: 'nome',
                     render: (n, r) => <Link to={`/pessoas/${r.pessoaId}`}>{n}</Link>,

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Drawer, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd';
+import { App as AntApp, Button, Card, Drawer, Form, Input, Modal, Select, Space, Switch, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UsuariosApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Usuario } from '../../api/types';
 import { ROLE_LABEL, dtHora } from '../../utils/format';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 const ROLES = ['Admin', 'Corretor', 'Financeiro'] as const;
 
@@ -58,12 +59,17 @@ export default function UsuarioList() {
         </Button>
       }
     >
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data ?? []}
-        pagination={false}
-        columns={[
+        carregando={isLoading}
+        dados={data ?? []}
+        tituloCartao={(u) => (
+          <Space size={6} wrap>
+            <span>{u.nome}</span>
+            <Tag color={u.role === 'Admin' ? 'geekblue' : u.role === 'Financeiro' ? 'green' : 'blue'}>{ROLE_LABEL[u.role]}</Tag>
+          </Space>
+        )}
+        colunas={[
           { title: 'Nome', dataIndex: 'nome' },
           { title: 'E-mail', dataIndex: 'email' },
           {

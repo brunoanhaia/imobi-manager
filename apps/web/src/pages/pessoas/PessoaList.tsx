@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, Row, Select, Space, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { apiError } from '../../api/client';
 import type { PessoaInput, PessoaResumo } from '../../api/types';
 import { papeisLabel, TIPO_PESSOA } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 const PAPEL_OPTIONS = [
   { value: 'proprietario', label: 'Proprietário' },
@@ -81,7 +82,7 @@ export default function PessoaList() {
         )
       }
     >
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Space className="filtros-responsivos" style={{ marginBottom: 16 }} wrap>
         <Input.Search
           placeholder="Nome, documento ou e-mail"
           allowClear
@@ -98,19 +99,25 @@ export default function PessoaList() {
         />
       </Space>
 
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data?.items ?? []}
-        pagination={{
+        carregando={isLoading}
+        dados={data?.items ?? []}
+        paginacao={{
           current: pagina,
           pageSize: 20,
           total: data?.total ?? 0,
           onChange: setPagina,
           showTotal: (t) => `${t} pessoa(s)`,
         }}
-        onRow={(r) => ({ onClick: () => navigate(`/pessoas/${r.id}`), style: { cursor: 'pointer' } })}
-        columns={[
+        onRowClick={(r) => navigate(`/pessoas/${r.id}`)}
+        tituloCartao={(r) => (
+          <Space size={6} wrap>
+            <Link to={`/pessoas/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.nome}</Link>
+            <Tag color={r.ativo ? 'default' : 'red'}>{r.ativo ? 'Ativo' : 'Inativo'}</Tag>
+          </Space>
+        )}
+        colunas={[
           { title: 'Nome', dataIndex: 'nome', render: (n, r) => <Link to={`/pessoas/${r.id}`}>{n}</Link> },
           { title: 'Tipo', dataIndex: 'tipoPessoa', render: (t: keyof typeof TIPO_PESSOA) => TIPO_PESSOA[t] },
           { title: 'Documento', dataIndex: 'cpfCnpj' },

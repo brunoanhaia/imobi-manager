@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { apiError } from '../../api/client';
 import type { FinalidadeImovel, ImovelInput, ImovelResumo, StatusImovel, TipoImovel } from '../../api/types';
 import { brl, STATUS_IMOVEL, TIPO_IMOVEL } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 const statusColor: Record<StatusImovel, string> = {
   disponivel: 'green', locado: 'blue', reservado: 'gold', inativo: 'default',
@@ -79,7 +80,7 @@ export default function ImovelList() {
         )
       }
     >
-      <Space style={{ marginBottom: 16 }} wrap>
+      <Space className="filtros-responsivos" style={{ marginBottom: 16 }} wrap>
         <Input.Search placeholder="Código, logradouro, bairro ou cidade" allowClear style={{ width: 300 }} onSearch={(v) => { setPagina(1); setSearch(v); }} />
         <Select
           placeholder="Tipo" allowClear style={{ width: 150 }} value={tipo}
@@ -93,13 +94,28 @@ export default function ImovelList() {
         />
       </Space>
 
-      <Table
+      <TabelaResponsiva
         rowKey="id"
-        loading={isLoading}
-        dataSource={data?.items ?? []}
-        pagination={{ current: pagina, pageSize: 20, total: data?.total ?? 0, onChange: setPagina, showTotal: (t) => `${t} imóvel(is)` }}
-        onRow={(r) => ({ onClick: () => navigate(`/imoveis/${r.id}`), style: { cursor: 'pointer' } })}
-        columns={[
+        carregando={isLoading}
+        dados={data?.items ?? []}
+        paginacao={{
+          current: pagina,
+          pageSize: 20,
+          total: data?.total ?? 0,
+          onChange: setPagina,
+          showTotal: (t) => `${t} imóvel(is)`,
+        }}
+        onRowClick={(r) => navigate(`/imoveis/${r.id}`)}
+        tituloCartao={(r) => (
+          <Space size={6} wrap>
+            <Link to={`/imoveis/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.codigo}</Link>
+            <Tag color={statusColor[r.status]}>{STATUS_IMOVEL[r.status]}</Tag>
+            <Tag color={r.finalidade === 'venda' ? 'green' : r.finalidade === 'ambas' ? 'gold' : 'blue'}>
+              {r.finalidade === 'venda' ? 'Venda' : r.finalidade === 'ambas' ? 'Locação e venda' : 'Locação'}
+            </Tag>
+          </Space>
+        )}
+        colunas={[
           { title: 'Código', dataIndex: 'codigo', render: (c, r) => <Link to={`/imoveis/${r.id}`}>{c}</Link> },
           { title: 'Tipo', dataIndex: 'tipoImovel', render: (t: TipoImovel) => TIPO_IMOVEL[t] },
           { title: 'Endereço', dataIndex: 'endereco' },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   App as AntApp, Button, Card, Col, DatePicker, Form, Input, Modal,
-  Popconfirm, Radio, Row, Space, Table, Tag, Upload,
+  Popconfirm, Radio, Row, Space, Tag, Upload,
 } from 'antd';
 import { CameraOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { apiError } from '../../api/client';
 import type { Vistoria, VistoriaTipo } from '../../api/types';
 import { dt, dtHora } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 interface VistoriaFormValues {
   tipo: VistoriaTipo;
@@ -87,13 +88,20 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
         )
       }
     >
-      <Table
-        size="small"
+      <TabelaResponsiva
         rowKey="id"
-        dataSource={vistorias ?? []}
-        pagination={false}
-        locale={{ emptyText: 'Nenhuma vistoria registrada.' }}
-        columns={[
+        dados={vistorias ?? []}
+        vazio="Nenhuma vistoria registrada."
+        tituloCartao={(v) => (
+          <Space size={6} wrap>
+            <Tag color={v.tipo === 'entrada' ? 'blue' : 'red'}>{v.tipo === 'entrada' ? 'Entrada' : 'Saída'}</Tag>
+            <span>{dt(v.data)}</span>
+            <Tag color={v.status === 'realizada' ? 'green' : 'gold'}>
+              {v.status === 'realizada' ? `realizada ${dtHora(v.realizadaEm)}` : 'agendada'}
+            </Tag>
+          </Space>
+        )}
+        colunas={[
           {
             title: 'Tipo', dataIndex: 'tipo',
             render: (t: VistoriaTipo) => <Tag color={t === 'entrada' ? 'blue' : 'red'}>{t === 'entrada' ? 'Entrada' : 'Saída'}</Tag>,
@@ -119,7 +127,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
             ? [{
                 title: 'Ações',
                 render: (_: unknown, v: Vistoria) => (
-                  <Space>
+                  <Space wrap>
                     <a onClick={() => VistoriasApi.laudo(v)}>laudo PDF</a>
                     {v.status === 'agendada' && (
                       <Popconfirm title="Marcar como realizada?" onConfirm={() => realizar.mutate(v)}>
@@ -127,7 +135,8 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
                       </Popconfirm>
                     )}
                     <Upload
-                      accept=".jpg,.jpeg,.png,.webp"
+                      accept="image/*"
+                      capture="environment"
                       multiple
                       showUploadList={false}
                       beforeUpload={(f) => {
@@ -167,7 +176,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
           onFinish={(v) => criar.mutate(v)}
           initialValues={{ tipo: 'entrada', data: dayjs(), itens: [{ comodo: 'Sala', descricao: '' }] }}
         >
-          <Space size="large" style={{ display: 'flex' }}>
+          <Space size="large" wrap style={{ display: 'flex' }}>
             <Form.Item name="tipo" label="Tipo" rules={[{ required: true }]}>
               <Radio.Group>
                 <Radio value="entrada">Entrada</Radio>
@@ -175,7 +184,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
               </Radio.Group>
             </Form.Item>
             <Form.Item name="data" label="Data" rules={[{ required: true, message: 'Obrigatório' }]}>
-              <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+              <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" style={{ width: '100%' }} />
             </Form.Item>
           </Space>
           <Form.Item name="acompanhanteLocatario" label="Acompanhante (locatário)">
@@ -190,7 +199,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
               <>
                 {campos.map((campo, indice) => (
                   <Row key={campo.key} gutter={8} style={{ marginBottom: 8 }}>
-                    <Col span={7}>
+                    <Col xs={24} sm={7}>
                       <Form.Item
                         name={[campo.name, 'comodo']}
                         rules={[{ required: true, message: 'Cômodo' }]}
@@ -199,7 +208,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
                         <Input placeholder="Cômodo (ex.: Sala)" />
                       </Form.Item>
                     </Col>
-                    <Col span={14}>
+                    <Col xs={24} sm={14}>
                       <Form.Item
                         name={[campo.name, 'descricao']}
                         rules={[{ required: true, message: 'Descreva o estado' }]}
@@ -208,7 +217,7 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
                         <Input placeholder="Estado / observações" />
                       </Form.Item>
                     </Col>
-                    <Col span={3}>
+                    <Col xs={24} sm={3}>
                       {indice > 0 && <a onClick={() => remove(campo.name)} style={{ color: '#dc2626' }}>remover</a>}
                     </Col>
                   </Row>

@@ -8,6 +8,7 @@ appsettings.*.local.json
 node_modules/
 dist/
 *.local
+*.tsbuildinfo
 
 # Ferramentas / ambiente
 .env

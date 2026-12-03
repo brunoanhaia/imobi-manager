@@ -86,8 +86,8 @@ apps/
 ### Fases 1–3 + venda — concluídas ✅
 Sistema interno completo (gestão, contratos, financeiro, documentos, venda), portais via feed VRSync, API pública v1 e site público Next.js — ver `docs/requisitos.md` para o rastreio completo.
 
-### Suporte mobile — requisitos levantados, aguardando validação (Módulo 9)
-Site responsivo mobile-first (RF-MOB-SITE) e painel operável em campo (RF-MOB-PAINEL), com decisões pendentes em D-MOB-01..04 (paridade total × tarefas de campo; PWA site/painel; nativo no roadmap).
+### Suporte mobile — implementado ✅ (validação em device real pendente)
+Site público mobile-first (RF-MOB-SITE-01..05) e painel focado em tarefas de campo (RF-MOB-PAINEL-01..06): navegação em drawer, listas em cartões, upload com câmera, wizard e checklist adaptados. Decisões D-MOB-01..04 registradas em `docs/requisitos.md` (PWA e app nativo adiados).
 
 ### Backlog de mercado — em andamento (sequência acordada B3→B6→B4→B2→B5→B7→B1→B8)
 
