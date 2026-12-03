@@ -10,6 +10,7 @@ using ImobiManager.Api.Controllers.PublicApi;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Feeds;
 using ImobiManager.Api.Jobs;
+using ImobiManager.Api.Notificacoes;
 using ImobiManager.Api.Pdf;
 using ImobiManager.Api.Services;
 using ImobiManager.Api.Storage;
@@ -137,8 +138,10 @@ builder.Services.AddSingleton<IFileStorage>(_ =>
 // ============================================================ serviços
 builder.Services.Configure<EmpresaOptions>(builder.Configuration.GetSection("Empresa"));
 builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("ApiPublica"));
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<NotificacaoService>();
 builder.Services.AddScoped<ContratoPdfGenerator>();
 builder.Services.AddScoped<ReciboPdfGenerator>();
 builder.Services.AddScoped<ZapFeedAdapter>();
@@ -212,6 +215,12 @@ if (!app.Environment.IsEnvironment("Testing"))
             "contratos-encerrar-expirados",
             j => j.EncerrarContratosExpiradosAsync(),
             Cron.Daily(6, 15));
+
+        // B4 — lembretes de vencimento e avisos de atraso.
+        RecurringJob.AddOrUpdate<HangfireJobs>(
+            "notificacoes-vencimentos-atrasos",
+            j => j.NotificarVencimentosEAtrasosAsync(),
+            Cron.Daily(8, 0));
     }
 }
 

@@ -160,10 +160,10 @@ Matriz RBAC (rota → perfis permitidos):
 |---|---------|-------------------|---------------------|
 | B1 | **DIMOB + informe de rendimentos do locador** (obrigação fiscal Receita Federal) | Imoview, Vista, Dommus | Alta — compliance |
 | B2 | Boletos/PIX com baixa automática (Efí, PJBank) | Alugo, Gestor Imobiliária | Alta — muda o fluxo do financeiro |
-| B3 | Prestação de contas mensal ao proprietário + repasse automático | Kenlo, Jetimob | Alta — fideliza locadores |
+| B3 | Prestação de contas mensal ao proprietário + repasse automático | Kenlo, Jetimob | ✅ implementado (PDF por competência/proprietário) |
 | B4 | Notificações WhatsApp/e-mail (vencimento, atraso, pendências) | Jetimob, ImobiHub | Média |
 | B5 | Vistoria de entrada/saída com laudo fotográfico | Imoview, ProsperImob | Média |
-| B6 | Inadimplência ativa (juros/multa moratória calculados + cobrança escalonada) | Gestor Imobiliária | Média |
+| B6 | Inadimplência ativa (juros/multa moratória calculados + cobrança escalonada) | Gestor Imobiliária | ✅ implementado (mora em toda atrasada e na prestação) |
 | B7 | Índices IBGE/FGV automáticos para reajuste | Kenlo, iMovi | Média |
 | B8 | OCR de documentos (pré-preenchimento do cadastro) | Jetimob | Baixa |
 
