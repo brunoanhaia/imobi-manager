@@ -1,0 +1,16 @@
+# .NET
+bin/
+obj/
+*.user
+appsettings.*.local.json
+
+# Node
+node_modules/
+dist/
+*.local
+
+# Ferramentas / ambiente
+.env
+data/
+.DS_Store
+*.log
