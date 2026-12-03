@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { App as AntApp, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { ImoveisApi, PessoasApi } from '../../api/endpoints';
+import { apiError } from '../../api/client';
+import type { ImovelInput, ImovelResumo, StatusImovel, TipoImovel } from '../../api/types';
+import { brl, STATUS_IMOVEL, TIPO_IMOVEL } from '../../utils/format';
+import { useAuth } from '../../auth/AuthContext';
+
+const statusColor: Record<StatusImovel, string> = {
+  disponivel: 'green', locado: 'blue', reservado: 'gold', inativo: 'default',
+};
+
+export default function ImovelList() {
+  const { hasRole } = useAuth();
+  const { message } = AntApp.useApp();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+  const [tipo, setTipo] = useState<string | undefined>();
+  const [status, setStatus] = useState<string | undefined>();
+  const [pagina, setPagina] = useState(1);
+  const [drawerAberto, setDrawerAberto] = useState(false);
+  const [editando, setEditando] = useState<ImovelResumo | null>(null);
+  const [form] = Form.useForm<ImovelInput>();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['imoveis', { search, tipo, status, pagina }],
+    queryFn: () =>
+      ImoveisApi.listar({
+        search: search || undefined,
+        tipo: tipo === 'todos' ? undefined : tipo,
+        status: status === 'todos' ? undefined : status,
+        pagina,
+        tamanho: 20,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+  const { data: proprietarios } = useQuery({
+    queryKey: ['pessoas', 'proprietarios'],
+    queryFn: () => PessoasApi.listar({ papel: 'proprietario', tamanho: 100 }),
+  });
+
+  const salvar = useMutation({
+    mutationFn: (values: ImovelInput) =>
+      editando ? ImoveisApi.atualizar(editando.id, values) : ImoveisApi.criar(values),
+    onSuccess: () => {
+      message.success('Imóvel salvo com sucesso.');
+      qc.invalidateQueries({ queryKey: ['imoveis'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      setDrawerAberto(false);
+    },
+    onError: (e) => message.error(apiError(e).title),
+  });
+
+  const abrirForm = async (imovel: ImovelResumo | null) => {
+    setEditando(imovel);
+    form.resetFields();
+    if (imovel) {
+      const detalhe = await ImoveisApi.obter(imovel.id);
+      form.setFieldsValue(detalhe as never);
+    }
+    setDrawerAberto(true);
+  };
+
+  const podeEditar = hasRole('Admin', 'Corretor');
+
+  return (
+    <Card
+      title="Imóveis"
+      extra={
+        podeEditar && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => abrirForm(null)}>
+            Novo imóvel
+          </Button>
+        )
+      }
+    >
+      <Space style={{ marginBottom: 16 }} wrap>
+        <Input.Search placeholder="Código, logradouro, bairro ou cidade" allowClear style={{ width: 300 }} onSearch={(v) => { setPagina(1); setSearch(v); }} />
+        <Select
+          placeholder="Tipo" allowClear style={{ width: 150 }} value={tipo}
+          onChange={(v) => { setPagina(1); setTipo(v); }}
+          options={[{ value: 'todos', label: 'Todos' }, ...Object.entries(TIPO_IMOVEL).map(([v, l]) => ({ value: v, label: l }))]}
+        />
+        <Select
+          placeholder="Status" allowClear style={{ width: 130 }} value={status}
+          onChange={(v) => { setPagina(1); setStatus(v); }}
+          options={[{ value: 'todos', label: 'Todos' }, ...Object.entries(STATUS_IMOVEL).map(([v, l]) => ({ value: v, label: l }))]}
+        />
+      </Space>
+
+      <Table
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data?.items ?? []}
+        pagination={{ current: pagina, pageSize: 20, total: data?.total ?? 0, onChange: setPagina, showTotal: (t) => `${t} imóvel(is)` }}
+        onRow={(r) => ({ onClick: () => navigate(`/imoveis/${r.id}`), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: 'Código', dataIndex: 'codigo', render: (c, r) => <Link to={`/imoveis/${r.id}`}>{c}</Link> },
+          { title: 'Tipo', dataIndex: 'tipoImovel', render: (t: TipoImovel) => TIPO_IMOVEL[t] },
+          { title: 'Endereço', dataIndex: 'endereco' },
+          { title: 'Bairro', dataIndex: 'bairro' },
+          { title: 'Status', dataIndex: 'status', render: (s: StatusImovel) => <Tag color={statusColor[s]}>{STATUS_IMOVEL[s]}</Tag> },
+          { title: 'Quartos', dataIndex: 'quartos' },
+          { title: 'Aluguel', dataIndex: 'valorAluguel', render: brl },
+          { title: 'Condomínio', dataIndex: 'valorCondominio', render: brl },
+          ...(podeEditar
+            ? [{ title: 'Ações', render: (_: unknown, r: ImovelResumo) => <Space onClick={(e) => e.stopPropagation()}><a onClick={() => abrirForm(r)}>editar</a></Space> }]
+            : []),
+        ]}
+      />
+
+      <Drawer
+        title={editando ? `Editar — ${editando.codigo}` : 'Novo imóvel'}
+        open={drawerAberto}
+        onClose={() => setDrawerAberto(false)}
+        width={560}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical" onFinish={(v) => salvar.mutate(v as ImovelInput)}>
+          <Row gutter={12}>
+            <Col span={10}>
+              <Form.Item name="tipoImovel" label="Tipo" initialValue="apartamento" rules={[{ required: true }]}>
+                <Select options={Object.entries(TIPO_IMOVEL).map(([v, l]) => ({ value: v, label: l }))} />
+              </Form.Item>
+            </Col>
+            <Col span={14}>
+              <Form.Item name="proprietarioId" label="Proprietário" rules={[{ required: true, message: 'Obrigatório' }]}>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  options={(proprietarios?.items ?? []).map((p) => ({ value: p.id, label: p.nome }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="logradouro" label="Logradouro" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={6}><Form.Item name="numero" label="Número" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col span={6}><Form.Item name="complemento" label="Complemento"><Input /></Form.Item></Col>
+            <Col span={6}><Form.Item name="cep" label="CEP"><Input /></Form.Item></Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={10}><Form.Item name="bairro" label="Bairro" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col span={10}><Form.Item name="cidade" label="Cidade" rules={[{ required: true }]}><Input /></Form.Item></Col>
+            <Col span={4}><Form.Item name="uf" label="UF" rules={[{ required: true }]}><Input maxLength={2} style={{ textTransform: 'uppercase' }} /></Form.Item></Col>
+          </Row>
+          <Form.Item name="condominioNome" label="Nome do condomínio"><Input /></Form.Item>
+          <Row gutter={12}>
+            <Col span={6}><Form.Item name="quartos" label="Quartos" initialValue={0}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={6}><Form.Item name="banheiros" label="Banheiros" initialValue={1}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={6}><Form.Item name="vagas" label="Vagas" initialValue={0}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={8}><Form.Item name="areaUtil" label="Área útil (m²)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}><Form.Item name="areaTotal" label="Área total (m²)"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+          </Row>
+          <Typography.Text type="secondary">Valores</Typography.Text>
+          <Row gutter={12}>
+            <Col span={8}><Form.Item name="valorAluguel" label="Aluguel" rules={[{ required: true, message: 'Obrigatório' }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}><Form.Item name="valorCondominio" label="Condomínio" initialValue={0}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={8}><Form.Item name="valorIptu" label="IPTU" initialValue={0}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item></Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item name="taxaAdministracaoPercentual" label="Taxa de administração (%)" initialValue={10} rules={[{ required: true }]}>
+                <InputNumber min={0} max={100} precision={2} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="descricao" label="Descrição"><Input.TextArea rows={3} /></Form.Item>
+          <Form.Item name="observacoesInternas" label="Observações internas"><Input.TextArea rows={2} /></Form.Item>
+          <Space>
+            <Button type="primary" htmlType="submit" loading={salvar.isPending}>Salvar</Button>
+            <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
+          </Space>
+        </Form>
+      </Drawer>
+    </Card>
+  );
+}
+
