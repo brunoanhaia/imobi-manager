@@ -117,7 +117,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     public byte[] GerarRecibo(int id)
     {
         var m = db.Mensalidades
-            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!)
+            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
             .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
             .AsNoTracking()
             .FirstOrDefault(x => x.Id == id)

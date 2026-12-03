@@ -381,17 +381,17 @@ public class ContratoService(
     }
 
     /// <summary>
-    /// RF-CONT-06: mensalidades de toda a vigência.
-    /// Regra da 1ª parcela: quando o início cai após o dia de vencimento, o aluguel é
-    /// proporcional aos dias de uso do mês e o vencimento desloca para o mês seguinte
-    /// (a competência seguinte vence cheia na mesma data — prática de mercado).
+    /// RF-CONT-06: mensalidades de toda a vigência, com prorata die —
+    /// a soma das cobranças é exatamente o prazo contratado × aluguel:
+    ///   • início no meio do mês → 1ª parcela proporcional (dias de uso ÷ dias do mês);
+    ///   • fim no meio do mês → última parcela proporcional (dias até o fim ÷ dias do mês);
+    ///   • meses intermediários cheios.
     /// </summary>
     internal static List<Mensalidade> GerarMensalidades(Contrato contrato)
     {
         var mensalidades = new List<Mensalidade>();
         var primeiraCompetencia = new DateOnly(contrato.DataInicio.Year, contrato.DataInicio.Month, 1);
         var ultimaCompetencia = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
-        var proporcional = contrato.DataInicio.Day > contrato.DiaVencimento;
         var seq = 1;
 
         for (var comp = primeiraCompetencia; comp <= ultimaCompetencia; comp = comp.AddMonths(1))
@@ -399,13 +399,29 @@ public class ContratoService(
             var dia = Math.Min(contrato.DiaVencimento, DateTime.DaysInMonth(comp.Year, comp.Month));
             var vencimento = new DateOnly(comp.Year, comp.Month, dia);
             var aluguel = contrato.ValorAluguel;
+            var diasNoMes = DateTime.DaysInMonth(comp.Year, comp.Month);
 
-            if (comp == primeiraCompetencia && proporcional)
+            if (comp == primeiraCompetencia && comp == ultimaCompetencia)
             {
-                var diasNoMes = DateTime.DaysInMonth(comp.Year, comp.Month);
+                // Contrato inteiro dentro de um único mês: proporcional início→fim.
+                var dias = contrato.DataFim.DayNumber - contrato.DataInicio.DayNumber + 1;
+                aluguel = Math.Round(contrato.ValorAluguel * dias / diasNoMes, 2, MidpointRounding.AwayFromZero);
+            }
+            else if (comp == primeiraCompetencia && contrato.DataInicio.Day > 1)
+            {
                 var diasDeUso = diasNoMes - contrato.DataInicio.Day + 1;
                 aluguel = Math.Round(contrato.ValorAluguel * diasDeUso / diasNoMes, 2, MidpointRounding.AwayFromZero);
-                vencimento = vencimento.AddMonths(1);
+                // Início após o dia de vencimento: a 1ª cobrança desloca para o mês seguinte.
+                if (contrato.DataInicio.Day > contrato.DiaVencimento)
+                    vencimento = vencimento.AddMonths(1);
+            }
+            else if (comp == ultimaCompetencia && contrato.DataFim.Day < diasNoMes)
+            {
+                var diasDeUso = contrato.DataFim.Day;
+                aluguel = Math.Round(contrato.ValorAluguel * diasDeUso / diasNoMes, 2, MidpointRounding.AwayFromZero);
+                // Vencimento do mês posterior ao encerramento: cobra na data efetiva do fim.
+                if (vencimento > contrato.DataFim)
+                    vencimento = contrato.DataFim;
             }
 
             mensalidades.Add(new Mensalidade

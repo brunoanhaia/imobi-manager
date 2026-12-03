@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using ImobiManager.Api.Domain;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ImobiManager.Api.Auth;
@@ -19,12 +18,12 @@ public interface IJwtTokenService
     string GerarToken(Usuario usuario);
 }
 
-public class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenService
+/// <summary>Recebe a instância única de JwtOptions registrada no Program (com o secret já validado).</summary>
+public class JwtTokenService(JwtOptions options) : IJwtTokenService
 {
     public string GerarToken(Usuario usuario)
     {
-        var opts = options.Value;
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(opts.Secret));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
@@ -36,10 +35,10 @@ public class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenService
         };
 
         var token = new JwtSecurityToken(
-            issuer: opts.Emissor,
-            audience: opts.Emissor,
+            issuer: options.Emissor,
+            audience: options.Emissor,
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(opts.ExpiracaoHoras),
+            expires: DateTime.UtcNow.AddHours(options.ExpiracaoHoras),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
