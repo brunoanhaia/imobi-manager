@@ -4,6 +4,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Services;
 
