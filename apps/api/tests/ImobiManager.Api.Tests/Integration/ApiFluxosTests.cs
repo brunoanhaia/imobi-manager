@@ -35,7 +35,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Login_Admin_RetornaTokenComPerfil()
     {
-        var client = await _api.ClienteAutenticadoAsync("admin@imobiliaria.local", "***REMOVED***");
+        var client = await _api.ClienteAutenticadoAsync(ApiFixture.EmailAdmin, ApiFixture.SenhaAdmin);
 
         var eu = await ApiFixture.GetJsonAsync(client, "/api/auth/me");
 
@@ -54,7 +54,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     public async Task Financeiro_TentaCriarContrato_Retorna403()
     {
         // Matriz RBAC (RF-AUT-03): financeiro NÃO cria contrato.
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var resposta = await financeiro.PostAsync("/api/contratos",
             ApiFixture.Json(new { imovelId = 3 }));
@@ -240,7 +240,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FluxoFinanceiro_EstornoBaixaEBaixaDuplicadaERecibo()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // Mensalidade 1 do seed está paga (competência de 2 meses atrás).
         var estorno = await financeiro.PostAsync("/api/mensalidades/1/estornar", content: null);
@@ -326,7 +326,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Corretor_PodeListarBibliotecaDeClausulas()
     {
-        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
 
         var clausulas = await ApiFixture.GetJsonAsync(corretora, "/api/clausulas?somenteAtivas=true");
 

@@ -10,39 +10,50 @@ Sistema interno de gestão imobiliária para **locação**: cadastro de pessoas 
 
 Pré-requisitos: **.NET 10 SDK**, **Node 18+**, **Docker** (apenas PostgreSQL — o storage usa disco local por padrão).
 
+> **Segredos nunca no repositório.** Toda credencial (banco, JWT, token público, MinIO e senhas do seed) vem de variáveis de ambiente, carregadas do `.env` (ignorado pelo Git). O `.env.example` lista todas as chaves.
+
 ```bash
-# 1. Banco (única dependência obrigatória)
-docker compose up -d postgres          # PostgreSQL 19 em localhost:5432 (imobi/***REMOVED***)
+# 0. Configuração de ambiente (obrigatório)
+cp .env.example .env
+# preencha os valores — gere com: openssl rand -hex 32
+
+# 1. Banco (lê POSTGRES_* do .env)
+docker compose up -d postgres          # PostgreSQL 19 em localhost:5432
 
 # 2. API — cria o banco se necessário, aplica migrations e semeia a demonstração
-cd apps/api
-dotnet run                              # http://localhost:5080 — docs interativas em /scalar/v1
+./scripts/dev-api.sh                    # http://localhost:5080 — docs em /scalar/v1
 
 # 3. Painel
-cd apps/web
-npm install
-npm run dev                            # http://localhost:5173 (proxy /api → 5080)
+cd apps/web && npm install && cd ../..
+./scripts/dev-web.sh                    # http://localhost:5173 (proxy /api → 5080)
 
 # 4. Site público (Fase 3 — sistema distinto)
-cd ../site
-npm install
-echo 'NEXT_PUBLIC_API_URL=http://localhost:5080' > .env.local
-npm run dev                            # http://localhost:5175 (ou npm run build && npm start → :3000)
+cd apps/site && npm install && cd ../..
+./scripts/dev-site.sh                   # http://localhost:3000
 ```
 
-### Credenciais do seed (troque em produção!)
+Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
+(`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `Seed__*`) e do
+Next.js (`NEXT_PUBLIC_*`).
 
-| Usuário | E-mail | Senha | Perfil |
-|---|---|---|---|
-| Administrador | admin@imobiliaria.local | `***REMOVED***` | Admin (tudo) |
-| Ana Corretora | corretora@imobiliaria.local | `***REMOVED***` | Corretor (cadastros, contratos, documentos) |
-| Carlos Financeiro | financeiro@imobiliaria.local | `***REMOVED***` | Financeiro (mensalidades, recibos) |
+### Credenciais do seed
+
+As senhas iniciais **não ficam no código**: vêm de `Seed__AdminPassword`,
+`Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (mínimo 8
+caracteres). Os e-mails padrão são `admin@imobiliaria.local`,
+`corretora@imobiliaria.local` e `financeiro@imobiliaria.local`, e podem ser
+sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
+`Seed__FinanceiroEmail`.
 
 O seed cria também pessoas (2 proprietários, 2 locatários — um sem documentos, para demonstrar o bloqueio — e 1 fiador), 3 imóveis, 8 cláusulas padrão e um contrato ativo com mensalidades (1 paga, 1 atrasada).
 
 ### Produção — fail-fast de segurança
 
-Em `Production` a API **não inicia** com o secret JWT padrão/vazio (`Jwt__Secret`, mínimo 32 chars) nem com a senha padrão do banco. Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS terminado em reverse proxy.
+A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
+(mínimo 16) e `ConnectionStrings__Database`. Em `Production`, esses três valores
+precisam vir explicitamente de variáveis de ambiente — não há fallback no código.
+Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS
+terminado em reverse proxy.
 
 ## Arquitetura (resumo — detalhes em `docs/requisitos.md`)
 

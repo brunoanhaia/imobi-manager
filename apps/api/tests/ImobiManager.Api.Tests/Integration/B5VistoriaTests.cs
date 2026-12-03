@@ -121,7 +121,7 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Vistoria_FinanceiroNaoPode_Retorna403()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var resposta = await financeiro.GetAsync("/api/contratos/1/vistorias");
 

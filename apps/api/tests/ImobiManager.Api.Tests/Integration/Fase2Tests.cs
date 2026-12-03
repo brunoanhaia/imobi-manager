@@ -12,7 +12,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class Fase2Tests : IClassFixture<ApiFixture>
 {
     private readonly ApiFixture _api;
-    private const string Token = "***REMOVED***";
+    private static readonly string Token = ApiFixture.PublicToken;
     private const string Pub = "/api/publica/v1";
 
     public Fase2Tests(ApiFixture api) => _api = api;
@@ -199,7 +199,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Financeiro_NaoPodeGerenciarLeads()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var resposta = await financeiro.GetAsync("/api/leads");
 
@@ -212,7 +212,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     public async Task PrestacaoDeContas_GeraPdfComDadosDoMes()
     {
         // Financeiro pode gerar (matriz RBAC); João (id 1) é proprietário do imóvel 1.
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
         var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
         var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
 
@@ -229,7 +229,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task PrestacaoDeContas_CompetenciaInvalida_Retorna400()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var resposta = await financeiro.GetAsync(
             $"/api/prestacao?competencia={DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}&proprietarioId=1");
@@ -240,7 +240,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task PrestacaoDeContas_CorretorNaoPode_Retorna403()
     {
-        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
         var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
         var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
 
@@ -255,7 +255,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task MensalidadeAtrasada_ExibeDiasDeAtrasoEEncargos()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // A 2ª mensalidade do seed (competência do mês passado) está Atrasada.
         var json = await ApiFixture.GetJsonAsync(financeiro, "/api/mensalidades?status=atrasado&tamanho=10");
@@ -274,7 +274,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task MensalidadePaga_NaoPossuiMora()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var json = await ApiFixture.GetJsonAsync(financeiro, "/api/mensalidades?status=pago&tamanho=5");
 
@@ -306,7 +306,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Notificacoes_CorretorNaoPode_Retorna403()
     {
-        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
 
         var resposta = await corretora.PostAsync("/api/notificacoes/disparar", content: null);
 

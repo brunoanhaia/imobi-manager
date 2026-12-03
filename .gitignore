@@ -11,6 +11,8 @@ dist/
 
 # Ferramentas / ambiente
 .env
+.env.*
+!.env.example
 data/
 .DS_Store
 *.log

@@ -28,28 +28,38 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 // ============================================================ segurança: fail-fast (RNF-SEG-01)
-const string devSecret = "***REMOVED***";
-const string devPublicToken = "***REMOVED***";
-
+// Nenhum segredo tem valor padrão no código: tudo vem de variáveis de ambiente
+// (Jwt__Secret, ApiPublica__Token, ConnectionStrings__Database, Seed__*).
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
+    throw new InvalidOperationException(
+        "Jwt:Secret ausente ou curto. Defina a variável de ambiente Jwt__Secret (mínimo 32 caracteres).");
+
+var cs = builder.Configuration.GetConnectionString("Database");
+if (string.IsNullOrWhiteSpace(cs))
+    throw new InvalidOperationException(
+        "ConnectionStrings:Database não configurado. Defina a variável de ambiente ConnectionStrings__Database.");
+
+var publicaToken = builder.Configuration["ApiPublica:Token"];
+if (string.IsNullOrWhiteSpace(publicaToken))
+    throw new InvalidOperationException(
+        "ApiPublica:Token não configurado. Defina a variável de ambiente ApiPublica__Token.");
+if (publicaToken.Length < 16)
+    throw new InvalidOperationException(
+        "ApiPublica:Token muito curto: use pelo menos 16 caracteres.");
+
+if (builder.Environment.IsProduction())
 {
-    if (builder.Environment.IsProduction())
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ConnectionStrings__Database")))
         throw new InvalidOperationException(
-            "Jwt:Secret inválido: defina a variável Jwt__Secret com pelo menos 32 caracteres.");
-    jwtSecret = devSecret; // apenas desenvolvimento local
+            "Em produção a conexão deve vir da variável de ambiente ConnectionStrings__Database.");
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("Jwt__Secret")))
+        throw new InvalidOperationException(
+            "Em produção o JWT deve vir da variável de ambiente Jwt__Secret.");
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__Token")))
+        throw new InvalidOperationException(
+            "Em produção o token público deve vir da variável de ambiente ApiPublica__Token.");
 }
-
-var cs = builder.Configuration.GetConnectionString("Database")
-    ?? throw new InvalidOperationException("ConnectionStrings:Database não configurado.");
-if (builder.Environment.IsProduction() && cs.Contains("***REMOVED***", StringComparison.Ordinal))
-    throw new InvalidOperationException(
-        "ConnectionStrings:Database usa senha padrão. Defina um valor próprio em produção.");
-
-var publicaToken = builder.Configuration["ApiPublica:Token"] ?? string.Empty;
-if (builder.Environment.IsProduction() && (string.IsNullOrWhiteSpace(publicaToken) || publicaToken == devPublicToken))
-    throw new InvalidOperationException(
-        "ApiPublica:Token inválido: defina ApiPublica__Token próprio antes de rodar em produção.");
 
 // ============================================================ persistência
 builder.Services.AddDbContext<AppDbContext>(o =>

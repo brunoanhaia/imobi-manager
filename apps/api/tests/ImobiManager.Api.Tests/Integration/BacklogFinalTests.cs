@@ -20,7 +20,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task InformeDeRendimentos_GeraPdfDoAnoCalendario()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
         var ano = DateTime.UtcNow.Year;
 
         var resposta = await financeiro.GetAsync($"/api/informes?proprietarioId=1&ano={ano}");
@@ -35,7 +35,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Informe_AnoInvalido_Retorna400()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var futuro = await financeiro.GetAsync($"/api/informes?proprietarioId=1&ano={DateTime.UtcNow.Year + 1}");
         Assert.Equal(HttpStatusCode.BadRequest, futuro.StatusCode);
@@ -47,7 +47,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Informe_CorretorNaoPode_Retorna403()
     {
-        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
 
         var resposta = await corretora.GetAsync($"/api/informes?proprietarioId=1&ano={DateTime.UtcNow.Year}");
 
@@ -59,7 +59,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task CobrancaPix_SimuladaDeterministicaESegueOBaixa()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // Emite PIX para a mensalidade atrasada do seed (id 2).
         var emissao = await financeiro.PostAsync("/api/mensalidades/2/cobranca",
@@ -86,7 +86,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task CobrancaBoleto_LinhaDigitavelDe47Digitos()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         var emissao = await financeiro.PostAsync("/api/mensalidades/4/cobranca",
             ApiFixture.Json(new { via = "boleto" }));
@@ -102,7 +102,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Cobranca_DeMensalidadePaga_Retorna409()
     {
-        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // Mensalidade 1 do seed está paga — não faz sentido emitir cobrança.
         var resposta = await financeiro.PostAsync("/api/mensalidades/1/cobranca",
@@ -114,7 +114,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task Cobranca_CorretorNaoPode_Retorna403()
     {
-        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var corretora = await _api.ClienteAutenticadoAsync(ApiFixture.EmailCorretora, ApiFixture.SenhaCorretora);
 
         var resposta = await corretora.PostAsync("/api/mensalidades/2/cobranca",
             ApiFixture.Json(new { via = "pix" }));

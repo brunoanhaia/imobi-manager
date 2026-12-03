@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -10,9 +11,21 @@ namespace ImobiManager.Api.Tests.Integration;
 /// Sobe a API completa em memória apontando para um banco PostgreSQL único
 /// por classe de teste (criado, migrado e semeado pelo próprio startup).
 /// CI: defina TEST_POSTGRES; local: usa o servidor de desenvolvimento.
+/// Segredos e senhas do seed são gerados em memória a cada execução — nada
+/// sensível fica versionado no repositório.
 /// </summary>
 public class ApiFixture : WebApplicationFactory<Program>
 {
+    public const string EmailAdmin = "admin@imobiliaria.local";
+    public const string EmailCorretora = "corretora@imobiliaria.local";
+    public const string EmailFinanceiro = "financeiro@imobiliaria.local";
+
+    public static readonly string JwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+    public static readonly string PublicToken = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+    public static readonly string SenhaAdmin = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    public static readonly string SenhaCorretora = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    public static readonly string SenhaFinanceiro = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+
     private string? _tokenAdmin;
     private readonly object _lock = new();
 
@@ -25,7 +38,7 @@ public class ApiFixture : WebApplicationFactory<Program>
 
     public static string BaseConnectionString =>
         Environment.GetEnvironmentVariable("TEST_POSTGRES")
-        ?? "Host=127.0.0.1;Port=5433;Username=postgres;Password=***REMOVED***";
+        ?? "Host=127.0.0.1;Port=5433;Username=postgres";
 
     public string TestConnection { get; }
 
@@ -33,6 +46,11 @@ public class ApiFixture : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing"); // não sobe Hangfire server/jobs (ver Program.cs)
         builder.UseSetting("ConnectionStrings:Database", TestConnection);
+        builder.UseSetting("Jwt:Secret", JwtSecret);
+        builder.UseSetting("ApiPublica:Token", PublicToken);
+        builder.UseSetting("Seed:AdminPassword", SenhaAdmin);
+        builder.UseSetting("Seed:CorretorPassword", SenhaCorretora);
+        builder.UseSetting("Seed:FinanceiroPassword", SenhaFinanceiro);
     }
 
     public HttpClient Client() => CreateClient();
@@ -43,7 +61,7 @@ public class ApiFixture : WebApplicationFactory<Program>
         {
             if (_tokenAdmin != null) return _tokenAdmin;
         }
-        var token = await LoginAsync(Client(), "admin@imobiliaria.local", "***REMOVED***");
+        var token = await LoginAsync(Client(), EmailAdmin, SenhaAdmin);
         lock (_lock) _tokenAdmin = token;
         return token;
     }

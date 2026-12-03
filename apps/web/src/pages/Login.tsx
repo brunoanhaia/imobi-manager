@@ -52,7 +52,7 @@ export default function Login() {
           </Button>
         </Form>
         <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0, fontSize: 12 }}>
-          Seed de demonstração: admin@imobiliaria.local / ***REMOVED***
+          Acesso restrito. Credenciais iniciais definidas nas variáveis <code>Seed__*</code> do ambiente.
         </Typography.Paragraph>
       </Card>
     </div>

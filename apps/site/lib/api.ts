@@ -1,7 +1,17 @@
 // Cliente da API pública v1 (RF-APIPUB-01) — o site nunca acessa o banco interno (D6).
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080';
-const TOKEN = process.env.NEXT_PUBLIC_API_TOKEN ?? '***REMOVED***';
+const TOKEN = process.env.NEXT_PUBLIC_API_TOKEN ?? '';
+
+/** Token público configurado por ambiente — nunca hardcoded no repositório. */
+function tokenRequisitado(): string {
+  if (!TOKEN) {
+    throw new Error(
+      'NEXT_PUBLIC_API_TOKEN não configurado. Copie .env.example para .env e defina o token da API pública.'
+    );
+  }
+  return TOKEN;
+}
 
 export interface ImovelResumo {
   id: number;
@@ -50,7 +60,7 @@ export interface Filtros {
 }
 
 function limpar(filtros: Filtros): Record<string, string> {
-  const query: Record<string, string> = { token: TOKEN, tamanho: '12' };
+  const query: Record<string, string> = { token: tokenRequisitado(), tamanho: '12' };
   if (filtros.search) query.search = filtros.search;
   if (filtros.tipo) query.tipo = filtros.tipo;
   if (filtros.finalidade) query.finalidade = filtros.finalidade;
@@ -80,7 +90,7 @@ export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<Imovel
 
 export async function obterImovel(id: number): Promise<ImovelDetalhe | null> {
   try {
-    const res = await fetch(`${BASE}/api/publica/v1/imoveis/${id}?token=${TOKEN}`, {
+    const res = await fetch(`${BASE}/api/publica/v1/imoveis/${id}?token=${encodeURIComponent(tokenRequisitado())}`, {
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -91,7 +101,7 @@ export async function obterImovel(id: number): Promise<ImovelDetalhe | null> {
 }
 
 export function fotoUrl(fotoId: number): string {
-  return `${BASE}/api/publica/v1/fotos/${fotoId}?token=${encodeURIComponent(TOKEN)}`;
+  return `${BASE}/api/publica/v1/fotos/${fotoId}?token=${encodeURIComponent(tokenRequisitado())}`;
 }
 
 export async function enviarLead(dados: {
@@ -102,7 +112,7 @@ export async function enviarLead(dados: {
   imovelId?: number;
 }): Promise<{ ok: boolean; erro?: string }> {
   try {
-    const res = await fetch(`${BASE}/api/publica/v1/leads?token=${TOKEN}`, {
+    const res = await fetch(`${BASE}/api/publica/v1/leads?token=${encodeURIComponent(tokenRequisitado())}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dados),

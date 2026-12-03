@@ -12,7 +12,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class VendaTests : IClassFixture<ApiFixture>
 {
     private readonly ApiFixture _api;
-    private const string Token = "***REMOVED***";
+    private static readonly string Token = ApiFixture.PublicToken;
     private const string Pub = "/api/publica/v1";
 
     public VendaTests(ApiFixture api) => _api = api;

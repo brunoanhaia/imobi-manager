@@ -31,7 +31,7 @@ public static class DbInitializer
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await db.Database.MigrateAsync();
-        await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>());
+        await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
     }
 
     /// <summary>Cria o banco se inexistente. O nome é validado por regex antes de interpolar (não aceita parâmetro).</summary>
@@ -54,26 +54,45 @@ public static class DbInitializer
         await create.ExecuteNonQueryAsync();
     }
 
-    private static async Task SeedAsync(AppDbContext db, IFileStorage storage)
+    /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
+    private static string SenhaSeed(IConfiguration configuration, string chave)
+    {
+        var valor = configuration[chave];
+        if (string.IsNullOrWhiteSpace(valor) || valor.Length < 8)
+            throw new InvalidOperationException(
+                $"Seed de demonstração requer {chave.Replace(":", "__")} (mínimo 8 caracteres). " +
+                "Defina no .env ou remova o seed em produção.");
+        return valor;
+    }
+
+    private static async Task SeedAsync(AppDbContext db, IFileStorage storage, IConfiguration configuration)
     {
         // Idempotente: só popula na primeira execução.
         if (await db.Usuarios.AnyAsync()) return;
 
+        // Senhas de demonstração vêm do ambiente (Seed__*), nunca do código.
+        var senhaAdmin = SenhaSeed(configuration, "Seed:AdminPassword");
+        var senhaCorretora = SenhaSeed(configuration, "Seed:CorretorPassword");
+        var senhaFinanceiro = SenhaSeed(configuration, "Seed:FinanceiroPassword");
+
         // -------------------------------------------------------------- usuários (troque as senhas!)
         var admin = new Usuario
         {
-            Nome = "Administrador", Email = "admin@imobiliaria.local",
-            SenhaHash = BCrypt.Net.BCrypt.HashPassword("***REMOVED***"), Role = UsuarioRole.Admin
+            Nome = "Administrador",
+            Email = configuration["Seed:AdminEmail"] ?? "admin@imobiliaria.local",
+            SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaAdmin), Role = UsuarioRole.Admin
         };
         var corretora = new Usuario
         {
-            Nome = "Ana Corretora", Email = "corretora@imobiliaria.local",
-            SenhaHash = BCrypt.Net.BCrypt.HashPassword("***REMOVED***"), Role = UsuarioRole.Corretor
+            Nome = "Ana Corretora",
+            Email = configuration["Seed:CorretorEmail"] ?? "corretora@imobiliaria.local",
+            SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaCorretora), Role = UsuarioRole.Corretor
         };
         var financeiro = new Usuario
         {
-            Nome = "Carlos Financeiro", Email = "financeiro@imobiliaria.local",
-            SenhaHash = BCrypt.Net.BCrypt.HashPassword("***REMOVED***"), Role = UsuarioRole.Financeiro
+            Nome = "Carlos Financeiro",
+            Email = configuration["Seed:FinanceiroEmail"] ?? "financeiro@imobiliaria.local",
+            SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaFinanceiro), Role = UsuarioRole.Financeiro
         };
         db.Usuarios.AddRange(admin, corretora, financeiro);
         await db.SaveChangesAsync();

@@ -13,7 +13,8 @@ jobs:
         image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ***REMOVED***
+          # Container efêmero e isolado: autenticação local por trust, sem senha.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -23,7 +24,7 @@ jobs:
           --health-retries 10
     env:
       # Base para os bancos efêmeros de integração (a fixture cria um por classe).
-      TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=***REMOVED***
+      TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres
     steps:
       - uses: actions/checkout@v4
 
