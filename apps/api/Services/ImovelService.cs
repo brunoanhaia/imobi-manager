@@ -1,0 +1,205 @@
+using ImobiManager.Api.Common;
+using ImobiManager.Api.Data;
+using ImobiManager.Api.Domain;
+using ImobiManager.Api.Dtos;
+using ImobiManager.Api.Storage;
+using Microsoft.EntityFrameworkCore;
+
+namespace ImobiManager.Api.Services;
+
+public class ImovelService(AppDbContext db, IFileStorage storage)
+{
+    private static readonly string[] ExtensoesFoto = { ".jpg", ".jpeg", ".png", ".webp" };
+    private const long TamanhoMaxFotoBytes = 8 * 1024 * 1024; // 8 MB por foto
+
+    private static string? NuloSeVazio(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
+    public async Task<PagedResult<ImovelResumoDto>> ListarAsync(
+        string? search, TipoImovel? tipo, StatusImovel? status, int? pagina, int? tamanho)
+    {
+        var (pag, tam) = Paging.Normalizar(pagina, tamanho);
+        var query = db.Imoveis.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var termo = search.Trim().ToLower();
+            query = query.Where(i =>
+                i.Codigo.ToLower().Contains(termo) ||
+                i.Logradouro.ToLower().Contains(termo) ||
+                i.Bairro.ToLower().Contains(termo) ||
+                i.Cidade.ToLower().Contains(termo));
+        }
+        if (tipo.HasValue) query = query.Where(i => i.TipoImovel == tipo.Value);
+        if (status.HasValue) query = query.Where(i => i.Status == status.Value);
+
+        var total = await query.CountAsync();
+        var items = await query
+            .OrderByDescending(i => i.CriadoEm)
+            .Skip((pag - 1) * tam).Take(tam)
+            .Select(i => new ImovelResumoDto(
+                i.Id, i.Codigo, i.TipoImovel, i.Status,
+                i.Logradouro + ", " + i.Numero, i.Bairro, i.Cidade,
+                i.Quartos, i.Vagas, i.ValorAluguel, i.ValorCondominio, i.ValorIptu,
+                i.Fotos.Where(f => f.Capa).Select(f => (int?)f.Id).FirstOrDefault()))
+            .ToListAsync();
+
+        return new PagedResult<ImovelResumoDto>(items, pag, tam, total);
+    }
+
+    public async Task<ImovelDto> ObterAsync(int id)
+    {
+        var imovel = await db.Imoveis.AsNoTracking()
+            .Include(i => i.Proprietario)
+            .Include(i => i.Fotos)
+            .FirstOrDefaultAsync(i => i.Id == id)
+            ?? throw new NotFoundException("Imóvel não encontrado.");
+
+        return new ImovelDto(
+            imovel.Id, imovel.Codigo, imovel.TipoImovel, imovel.Status,
+            new PessoaResumoDto(imovel.Proprietario!.Id, imovel.Proprietario.Nome, imovel.Proprietario.TipoPessoa,
+                imovel.Proprietario.CpfCnpj, imovel.Proprietario.Email, imovel.Proprietario.Telefone,
+                imovel.Proprietario.Papeis, imovel.Proprietario.Ativo),
+            imovel.Logradouro, imovel.Numero, imovel.Complemento, imovel.Bairro, imovel.Cidade,
+            imovel.Uf, imovel.Cep, imovel.CondominioNome,
+            imovel.Quartos, imovel.Banheiros, imovel.Vagas, imovel.AreaUtil, imovel.AreaTotal,
+            imovel.ValorAluguel, imovel.ValorCondominio, imovel.ValorIptu, imovel.TaxaAdministracaoPercentual,
+            imovel.Descricao, imovel.ObservacoesInternas,
+            imovel.Fotos.OrderBy(f => f.Ordem).Select(f => new FotoDto(f.Id, f.NomeArquivo, f.Ordem, f.Capa)).ToList(),
+            imovel.CriadoEm);
+    }
+
+    public async Task<ImovelDto> CriarAsync(CreateUpdateImovelDto dto)
+    {
+        var imovel = new Imovel();
+        Aplicar(imovel, dto);
+        imovel.Codigo = await ProximoCodigoAsync();
+        imovel.Status = StatusImovel.Disponivel;
+
+        db.Imoveis.Add(imovel);
+        await db.SaveChangesAsync();
+        return await ObterAsync(imovel.Id);
+    }
+
+    public async Task<ImovelDto> AtualizarAsync(int id, CreateUpdateImovelDto dto)
+    {
+        var imovel = await db.Imoveis.FirstOrDefaultAsync(i => i.Id == id)
+            ?? throw new NotFoundException("Imóvel não encontrado.");
+        Aplicar(imovel, dto);
+        await db.SaveChangesAsync();
+        return await ObterAsync(id);
+    }
+
+    public async Task<List<FotoDto>> AdicionarFotosAsync(int imovelId, List<IFormFile> arquivos)
+    {
+        var imovel = await db.Imoveis.Include(i => i.Fotos).FirstOrDefaultAsync(i => i.Id == imovelId)
+            ?? throw new NotFoundException("Imóvel não encontrado.");
+        if (arquivos.Count == 0) throw new ValidationException("Nenhuma foto enviada.");
+
+        var ordemBase = imovel.Fotos.Count == 0 ? 0 : imovel.Fotos.Max(f => f.Ordem) + 1;
+        var novasFotos = new List<ImovelFoto>();
+
+        for (var i = 0; i < arquivos.Count; i++)
+        {
+            var arquivo = arquivos[i];
+            var extensao = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
+            if (!ExtensoesFoto.Contains(extensao))
+                throw new ValidationException($"Foto '{arquivo.FileName}': formato inválido. Aceitos: JPG, PNG ou WEBP.");
+            if (arquivo.Length > TamanhoMaxFotoBytes)
+                throw new ValidationException($"Foto '{arquivo.FileName}' excede 8 MB.");
+
+            await using var stream = arquivo.OpenReadStream();
+            var key = await storage.SaveAsync($"imoveis/{imovelId}", arquivo.FileName, stream, arquivo.ContentType);
+
+            var foto = new ImovelFoto
+            {
+                ImovelId = imovelId,
+                StorageKey = key,
+                NomeArquivo = arquivo.FileName,
+                Ordem = ordemBase + i
+            };
+            novasFotos.Add(foto);
+            imovel.Fotos.Add(foto);
+        }
+
+        // Primeira foto do imóvel vira capa automaticamente.
+        if (!imovel.Fotos.Any(f => f.Capa) && novasFotos.Count > 0)
+            novasFotos[0].Capa = true;
+
+        await db.SaveChangesAsync();
+        return imovel.Fotos.OrderBy(f => f.Ordem)
+            .Select(f => new FotoDto(f.Id, f.NomeArquivo, f.Ordem, f.Capa)).ToList();
+    }
+
+    public async Task DefinirCapaAsync(int imovelId, int fotoId)
+    {
+        var imovel = await db.Imoveis.Include(i => i.Fotos).FirstOrDefaultAsync(i => i.Id == imovelId)
+            ?? throw new NotFoundException("Imóvel não encontrado.");
+        var foto = imovel.Fotos.FirstOrDefault(f => f.Id == fotoId)
+            ?? throw new NotFoundException("Foto não encontrada neste imóvel.");
+        foreach (var f in imovel.Fotos) f.Capa = f.Id == fotoId;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task RemoverFotoAsync(int imovelId, int fotoId)
+    {
+        var foto = await db.ImovelFotos.FirstOrDefaultAsync(f => f.Id == fotoId && f.ImovelId == imovelId)
+            ?? throw new NotFoundException("Foto não encontrada neste imóvel.");
+
+        try { await storage.DeleteAsync(foto.StorageKey); } catch { /* arquivo órfão não bloqueia a exclusão */ }
+
+        db.ImovelFotos.Remove(foto);
+        await db.SaveChangesAsync();
+
+        // Se a capa foi removida, promove a próxima.
+        var restantes = await db.ImovelFotos.Where(f => f.ImovelId == imovelId).OrderBy(f => f.Ordem).ToListAsync();
+        if (restantes.Count > 0 && !restantes.Any(f => f.Capa))
+        {
+            restantes[0].Capa = true;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> ObterFotoAsync(int fotoId)
+    {
+        var foto = await db.ImovelFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
+            ?? throw new NotFoundException("Foto não encontrada.");
+        var (stream, contentType) = await storage.OpenReadAsync(foto.StorageKey);
+        return (stream, contentType, foto.NomeArquivo);
+    }
+
+    private async Task<string> ProximoCodigoAsync()
+    {
+        var total = await db.Imoveis.CountAsync();
+        return $"IM-{total + 1:D5}";
+    }
+
+    private static void Aplicar(Imovel i, CreateUpdateImovelDto dto)
+    {
+        i.TipoImovel = dto.TipoImovel;
+        i.ProprietarioId = dto.ProprietarioId;
+        i.Logradouro = dto.Logradouro.Trim();
+        i.Numero = dto.Numero.Trim();
+        i.Complemento = NuloSeVazio(dto.Complemento);
+        i.Bairro = dto.Bairro.Trim();
+        i.Cidade = dto.Cidade.Trim();
+        i.Uf = dto.Uf.Trim().ToUpper();
+        i.Cep = NuloSeVazio(dto.Cep);
+        i.CondominioNome = NuloSeVazio(dto.CondominioNome);
+        i.Quartos = dto.Quartos;
+        i.Banheiros = dto.Banheiros;
+        i.Vagas = dto.Vagas;
+        i.AreaUtil = dto.AreaUtil;
+        i.AreaTotal = dto.AreaTotal;
+        i.ValorAluguel = dto.ValorAluguel;
+        i.ValorCondominio = dto.ValorCondominio;
+        i.ValorIptu = dto.ValorIptu;
+        i.TaxaAdministracaoPercentual = dto.TaxaAdministracaoPercentual;
+        i.Descricao = NuloSeVazio(dto.Descricao);
+        i.ObservacoesInternas = NuloSeVazio(dto.ObservacoesInternas);
+
+        if (i.ValorAluguel <= 0)
+            throw new ValidationException("O valor do aluguel deve ser maior que zero.");
+        if (i.TaxaAdministracaoPercentual is < 0 or > 100)
+            throw new ValidationException("A taxa de administração deve estar entre 0 e 100%.");
+    }
+}

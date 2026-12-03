@@ -1,0 +1,63 @@
+using ImobiManager.Api.Domain;
+
+namespace ImobiManager.Api.Dtos;
+
+public record CreateUpdatePessoaDto(
+    string Nome,
+    TipoPessoa TipoPessoa,
+    string? CpfCnpj,
+    string? Rg,
+    string? OrgaoEmissor,
+    string? Nacionalidade,
+    string? EstadoCivil,
+    string? Profissao,
+    string? Email,
+    string? Telefone,
+    string? EnderecoLogradouro,
+    string? EnderecoNumero,
+    string? EnderecoComplemento,
+    string? EnderecoBairro,
+    string? EnderecoCidade,
+    string? EnderecoUf,
+    string? EnderecoCep,
+    PapelPessoa Papeis,
+    string? Observacoes
+);
+
+public record PessoaDto(
+    int Id,
+    string Nome,
+    TipoPessoa TipoPessoa,
+    string? CpfCnpj,
+    string? Rg,
+    string? OrgaoEmissor,
+    string? Nacionalidade,
+    string? EstadoCivil,
+    string? Profissao,
+    string? Email,
+    string? Telefone,
+    string? EnderecoLogradouro,
+    string? EnderecoNumero,
+    string? EnderecoComplemento,
+    string? EnderecoBairro,
+    string? EnderecoCidade,
+    string? EnderecoUf,
+    string? EnderecoCep,
+    PapelPessoa Papeis,
+    bool Ativo,
+    string? Observacoes,
+    DateTime CriadoEm,
+    int TotalDocumentos,
+    int Pendencias
+);
+
+public record PessoaResumoDto(
+    int Id,
+    string Nome,
+    TipoPessoa TipoPessoa,
+    string? CpfCnpj,
+    string? Email,
+    string? Telefone,
+    PapelPessoa Papeis,
+    bool Ativo
+);
