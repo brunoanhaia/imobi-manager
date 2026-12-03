@@ -59,6 +59,66 @@ namespace ImobiManager.Api.Data.Migrations
                     b.ToTable("clausulas", (string)null);
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.Cobranca", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("EmitidaPorId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LinhaDigitavel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("MensalidadeId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Observacao")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("PagaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PixCopiaECola")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Provedor")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("Simulada")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Valor")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("Vencimento")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Via")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MensalidadeId", "Status");
+
+                    b.ToTable("cobrancas", (string)null);
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Contrato", b =>
                 {
                     b.Property<int>("Id")
@@ -861,6 +921,17 @@ namespace ImobiManager.Api.Data.Migrations
                     b.HasIndex("VistoriaId");
 
                     b.ToTable("vistoria_itens", (string)null);
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.Cobranca", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Mensalidade", "Mensalidade")
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Mensalidade");
                 });
 
             modelBuilder.Entity("ImobiManager.Api.Domain.Contrato", b =>

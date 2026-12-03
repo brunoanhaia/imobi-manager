@@ -169,8 +169,8 @@ Matriz RBAC (rota → perfis permitidos):
 
 **Dependem de decisão externa do negócio:**
 
-- **B2 (boletos/PIX automáticos)** — exige escolha e credenciamento do gateway (Efí, PJBank, Cora…) e decisão de custo por boleto. O fluxo de baixa manual + recibo + prestação já cobre a operação até a integração.
-- **B1 (DIMOB + informes)** — a declaração exige validação do layout oficial vigente da Receita Federal com o contador da imobiliária antes da implementação.
-- **B8 (OCR)** — escolha de provedor e custo por leitura.
+- **B1 (DIMOB)** — o **arquivo DIMOB** exige validação do layout oficial vigente da Receita Federal com o contador. A parte informativa está pronta: **informe de rendimentos ao locador** (PDF por proprietário/ano-calendário, `GET /api/informes`) com aluguéis brutos, encargos de terceiros, taxa retida e líquido.
+- **B2 (boletos/PIX automáticos)** — arquitetura pronta e funcionando: `POST /api/mensalidades/{id}/cobranca` emite **boleto (linha 47 posições) ou PIX**, acompanha a baixa/estorno automaticamente e registra histórico. Com o gateway inativo as emissões são **simuladas e marcadas como tal** (`Boletos:Ativo=true` + credenciais ativa a produção; provedores reais como Efí/PJBank aguardam credenciamento).
+- **B8 (OCR)** — abstração e endpoint prontos (`POST /api/documentos/{id}/ocr`), com 501 honesto enquanto não houver provedor — nenhum dado é inventado; o fluxo manual segue sendo o oficial.
 
 \* ✅\* = agendamento verificado no dashboard do Hangfire; o disparo diário (06:00) ocorrerá em operação contínua.

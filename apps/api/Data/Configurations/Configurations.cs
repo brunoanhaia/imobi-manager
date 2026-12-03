@@ -295,3 +295,24 @@ public class VistoriaFotoConfiguration : IEntityTypeConfiguration<VistoriaFoto>
         b.Property(x => x.NomeArquivo).HasMaxLength(200).IsRequired();
     }
 }
+
+public class CobrancaConfiguration : IEntityTypeConfiguration<Cobranca>
+{
+    public void Configure(EntityTypeBuilder<Cobranca> b)
+    {
+        b.ToTable("cobrancas");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Via).HasConversion<int>();
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.Valor).HasPrecision(18, 2);
+        b.Property(x => x.LinhaDigitavel).HasMaxLength(60);
+        b.Property(x => x.PixCopiaECola).HasMaxLength(500);
+        b.Property(x => x.Provedor).HasMaxLength(50).IsRequired();
+        b.Property(x => x.Observacao).HasMaxLength(500);
+
+        b.HasOne(x => x.Mensalidade).WithMany()
+            .HasForeignKey(x => x.MensalidadeId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasIndex(x => new { x.MensalidadeId, x.Status });
+    }
+}

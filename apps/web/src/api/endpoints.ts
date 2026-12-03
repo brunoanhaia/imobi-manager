@@ -101,6 +101,61 @@ export const MensalidadesApi = {
     downloadBlob(`/mensalidades/${m.id}/recibo`, `recibo-${m.contratoNumero}-${String(m.sequencia).padStart(2, '0')}.pdf`),
 };
 
+// ---------------------------------------------------------------- B1: informe de rendimentos
+
+export const InformesApi = {
+  gerar: async (proprietarioId: number, ano: number, nome: string) => {
+    const res = await api.get('/informes', {
+      params: { proprietarioId, ano },
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(res.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `informe-rendimentos-${nome.replace(/\s+/g, '-').toLowerCase()}-${ano}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+};
+
+// ---------------------------------------------------------------- B2: cobranças
+
+export interface Cobranca {
+  id: number;
+  mensalidadeId: number;
+  via: 'boleto' | 'pix';
+  status: 'emitida' | 'paga' | 'cancelada';
+  vencimento: string;
+  valor: number;
+  linhaDigitavel: string | null;
+  pixCopiaECola: string | null;
+  simulada: boolean;
+  provedor: string;
+  observacao: string | null;
+  criadoEm: string;
+}
+
+export interface CobrancaEmitida {
+  id: number;
+  via: string;
+  valor: number;
+  vencimento: string;
+  linhaDigitavel: string | null;
+  pixCopiaECola: string | null;
+  simulada: boolean;
+  provedor: string;
+  observacao: string | null;
+}
+
+export const CobrancasApi = {
+  emitir: (mensalidadeId: number, via: 'boleto' | 'pix') =>
+    api.post<CobrancaEmitida>(`/mensalidades/${mensalidadeId}/cobranca`, { via }).then((r) => r.data),
+  listar: (mensalidadeId: number) =>
+    api.get<Cobranca[]>(`/mensalidades/${mensalidadeId}/cobrancas`).then((r) => r.data),
+};
+
 // ---------------------------------------------------------------- B3: prestação de contas
 
 export const PrestacaoApi = {
