@@ -3,7 +3,8 @@ import type {
   Checklist, Clausula, ClausulaInput, Contrato, ContratoInput, ContratoResumo,
   Dashboard, Documento, DocumentoStatus, DocumentoTipo, Foto, Imovel, ImovelInput,
   ImovelResumo, Lead, LeadManualInput, LeadResumo, LoginResponse, Mensalidade,
-  PagedResult, Pessoa, PessoaInput, PessoaResumo, Usuario,
+  PagedResult, Pessoa, PessoaInput, PessoaResumo, Usuario, Vistoria, VistoriaFoto,
+  VistoriaInput,
 } from './types';
 
 // ---------------------------------------------------------------- download de PDFs
@@ -166,4 +167,22 @@ export interface IndiceDto {
 
 export const IndicesApi = {
   ipca: () => api.get<IndiceDto>('/indices/ipca').then((r) => r.data),
+};
+
+// ---------------------------------------------------------------- B5: vistorias
+
+export const VistoriasApi = {
+  listar: (contratoId: number) =>
+    api.get<Vistoria[]>(`/contratos/${contratoId}/vistorias`).then((r) => r.data),
+  criar: (contratoId: number, data: VistoriaInput) =>
+    api.post<Vistoria>(`/contratos/${contratoId}/vistorias`, data).then((r) => r.data),
+  realizar: (id: number, data: { observacoesGerais?: string; acompanhanteLocatario?: string }) =>
+    api.put<Vistoria>(`/vistorias/${id}/realizada`, data).then((r) => r.data),
+  adicionarFotos: (id: number, arquivos: File[]) => {
+    const form = new FormData();
+    arquivos.forEach((f) => form.append('arquivos', f));
+    return api.post<VistoriaFoto[]>(`/vistorias/${id}/fotos`, form).then((r) => r.data);
+  },
+  laudo: (v: Vistoria) =>
+    downloadBlob(`/vistorias/${v.id}/pdf`, `laudo-vistoria-${v.tipo}-${v.contratoNumero}.pdf`),
 };

@@ -250,3 +250,48 @@ public class LeadInteracaoConfiguration : IEntityTypeConfiguration<LeadInteracao
         b.Property(x => x.Texto).IsRequired();
     }
 }
+
+public class VistoriaConfiguration : IEntityTypeConfiguration<Vistoria>
+{
+    public void Configure(EntityTypeBuilder<Vistoria> b)
+    {
+        b.ToTable("vistorias");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasConversion<int>();
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.ObservacoesGerais);
+        b.Property(x => x.AcompanhanteLocatario).HasMaxLength(150);
+        b.HasIndex(x => new { x.ContratoId, x.Tipo });
+
+        b.HasOne(x => x.Contrato).WithMany()
+            .HasForeignKey(x => x.ContratoId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasMany(x => x.Itens).WithOne(i => i.Vistoria!)
+            .HasForeignKey(i => i.VistoriaId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasMany(x => x.Fotos).WithOne(f => f.Vistoria!)
+            .HasForeignKey(f => f.VistoriaId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class VistoriaItemConfiguration : IEntityTypeConfiguration<VistoriaItem>
+{
+    public void Configure(EntityTypeBuilder<VistoriaItem> b)
+    {
+        b.ToTable("vistoria_itens");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Comodo).HasMaxLength(80).IsRequired();
+        b.Property(x => x.Descricao).IsRequired();
+    }
+}
+
+public class VistoriaFotoConfiguration : IEntityTypeConfiguration<VistoriaFoto>
+{
+    public void Configure(EntityTypeBuilder<VistoriaFoto> b)
+    {
+        b.ToTable("vistoria_fotos");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.StorageKey).HasMaxLength(300).IsRequired();
+        b.Property(x => x.NomeArquivo).HasMaxLength(200).IsRequired();
+    }
+}

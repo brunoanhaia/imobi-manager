@@ -759,6 +759,110 @@ namespace ImobiManager.Api.Data.Migrations
                     b.ToTable("usuarios", (string)null);
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.Vistoria", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AcompanhanteLocatario")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("ContratoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ObservacoesGerais")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("RealizadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RegistradoPorId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContratoId", "Tipo");
+
+                    b.ToTable("vistorias", (string)null);
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.VistoriaFoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NomeArquivo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("VistoriaId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VistoriaId");
+
+                    b.ToTable("vistoria_fotos", (string)null);
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.VistoriaItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Comodo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("VistoriaId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VistoriaId");
+
+                    b.ToTable("vistoria_itens", (string)null);
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Contrato", b =>
                 {
                     b.HasOne("ImobiManager.Api.Domain.Imovel", "Imovel")
@@ -876,6 +980,39 @@ namespace ImobiManager.Api.Data.Migrations
                     b.Navigation("Contrato");
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.Vistoria", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Contrato", "Contrato")
+                        .WithMany()
+                        .HasForeignKey("ContratoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Contrato");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.VistoriaFoto", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Vistoria", "Vistoria")
+                        .WithMany("Fotos")
+                        .HasForeignKey("VistoriaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Vistoria");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.VistoriaItem", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Vistoria", "Vistoria")
+                        .WithMany("Itens")
+                        .HasForeignKey("VistoriaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Vistoria");
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Contrato", b =>
                 {
                     b.Navigation("Mensalidades");
@@ -905,6 +1042,13 @@ namespace ImobiManager.Api.Data.Migrations
             modelBuilder.Entity("ImobiManager.Api.Domain.Pessoa", b =>
                 {
                     b.Navigation("Documentos");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.Vistoria", b =>
+                {
+                    b.Navigation("Fotos");
+
+                    b.Navigation("Itens");
                 });
 #pragma warning restore 612, 618
         }

@@ -15,6 +15,7 @@ import {
   GARANTIA, INDICE, MENSALIDADE_STATUS, statusColor,
 } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import VistoriasCard from './VistoriasCard';
 
 export default function ContratoDetail() {
   const { id } = useParams<{ id: string }>();
@@ -196,6 +197,8 @@ export default function ContratoDetail() {
           defaultActiveKey={['0']}
         />
       </Card>
+
+      <VistoriasCard contratoId={contrato.id} />
 
       {contrato.reajustes.length > 0 && (
         <Card title="Histórico de reajustes" size="small">
