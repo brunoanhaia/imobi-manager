@@ -131,7 +131,7 @@ Matriz RBAC (rota → perfis permitidos):
 | RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | ✅ |
 | RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | ✅ |
 | RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | ✅ |
-| RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | 🔨 (README pendente) |
+| RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | ✅ |
 
 ## Fase 2 — já contratada (resumo)
 
@@ -145,9 +145,17 @@ Matriz RBAC (rota → perfis permitidos):
 
 ## Backlog inspirado em sistemas de mercado (a validar com o cliente)
 
-> Pesquisa a detalhar na fase de documentação (PlugImob, Imobanco, Aloca, iMovi, Imovelweb e similares):
-> vistoria de entrada/saída com laudo fotográfico · boletos (Efí/PagHiper) · repasse automático ao proprietário
-> · índices IBGE automáticos para reajuste · notificações (WhatsApp/e-mail) de vencimento · agenda de visitas
-> · comissão de corretagem · portal do proprietário · OCR de documentos · scoring de inquilino.
+> Pesquisa de comparativos públicos (Kenlo, Jetimob, Imoview, Vista, Alugo, ProsperImob e similares), priorizada por valor/esforço:
+
+| # | Feature | Origem de mercado | Prioridade sugerida |
+|---|---------|-------------------|---------------------|
+| B1 | **DIMOB + informe de rendimentos do locador** (obrigação fiscal Receita Federal) | Imoview, Vista, Dommus | Alta — compliance |
+| B2 | Boletos/PIX com baixa automática (Efí, PJBank) | Alugo, Gestor Imobiliária | Alta — muda o fluxo do financeiro |
+| B3 | Prestação de contas mensal ao proprietário + repasse automático | Kenlo, Jetimob | Alta — fideliza locadores |
+| B4 | Notificações WhatsApp/e-mail (vencimento, atraso, pendências) | Jetimob, ImobiHub | Média |
+| B5 | Vistoria de entrada/saída com laudo fotográfico | Imoview, ProsperImob | Média |
+| B6 | Inadimplência ativa (juros/multa moratória calculados + cobrança escalonada) | Gestor Imobiliária | Média |
+| B7 | Índices IBGE/FGV automáticos para reajuste | Kenlo, iMovi | Média |
+| B8 | OCR de documentos (pré-preenchimento do cadastro) | Jetimob | Baixa |
 
 \* ✅\* = agendamento verificado no dashboard do Hangfire; o disparo diário (06:00) ocorrerá em operação contínua.
