@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import {
-  App as AntApp, Card, DatePicker, Form, Input, InputNumber, Modal,
+  App as AntApp, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
   Popconfirm, Select, Space, Table, Tag, Typography,
 } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { MensalidadesApi } from '../../api/endpoints';
+import { MensalidadesApi, PessoasApi, PrestacaoApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Mensalidade, MensalidadeStatus } from '../../api/types';
 import { brl, competencia, dt, FORMA_PAGAMENTO, MENSALIDADE_STATUS, statusColor } from '../../utils/format';
@@ -20,6 +20,13 @@ export default function FinanceiroList() {
   const [filtros, setFiltros] = useState<{ status?: string; competencia?: string; vencimentoDe?: string; vencimentoAte?: string; search?: string }>({});
   const [pagina, setPagina] = useState(1);
   const [baixando, setBaixando] = useState<Mensalidade | null>(null);
+  const [prestacaoCompetencia, setPrestacaoCompetencia] = useState<dayjs.Dayjs | null>(dayjs().subtract(1, 'month').startOf('month'));
+  const [prestacaoProprietario, setPrestacaoProprietario] = useState<number | undefined>();
+
+  const { data: proprietarios } = useQuery({
+    queryKey: ['pessoas', 'proprietarios-financeiro'],
+    queryFn: () => PessoasApi.listar({ papel: 'proprietario', tamanho: 100 }),
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ['mensalidades', filtros, pagina],
@@ -51,13 +58,60 @@ export default function FinanceiroList() {
     onError: (e) => message.error(apiError(e).title),
   });
 
+  const gerarPrestacao = useMutation({
+    mutationFn: () => {
+      const competencia = prestacaoCompetencia ?? dayjs().startOf('month');
+      const proprietario = proprietarios?.items.find((p) => p.id === prestacaoProprietario);
+      return PrestacaoApi.gerar(competencia.format('YYYY-MM-DD'), prestacaoProprietario!, proprietario?.nome ?? '');
+    },
+    onSuccess: () => message.success('Prestação de contas gerada.'),
+    onError: (e) => message.error(apiError(e).title),
+  });
+
   const podeBaixar = hasRole('Admin', 'Financeiro');
+  const podePrestacao = hasRole('Admin', 'Financeiro');
 
   return (
-    <Card
-      title="Financeiro — mensalidades"
-      extra={<Typography.Text type="secondary">Repasse líquido = aluguel − taxa de administração</Typography.Text>}
-    >
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      {podePrestacao && (
+        <Card title="Prestação de contas ao proprietário" size="small">
+          <Space wrap>
+            <DatePicker
+              picker="month"
+              format="MM/YYYY"
+              placeholder="Competência"
+              value={prestacaoCompetencia}
+              onChange={setPrestacaoCompetencia}
+              disabledDate={(d) => d.isAfter(dayjs().endOf('month'))}
+            />
+            <Select
+              showSearch
+              optionFilterProp="label"
+              placeholder="Proprietário"
+              style={{ width: 260 }}
+              value={prestacaoProprietario}
+              onChange={setPrestacaoProprietario}
+              options={(proprietarios?.items ?? []).map((p) => ({ value: p.id, label: p.nome }))}
+            />
+            <Button
+              type="primary"
+              disabled={!prestacaoProprietario || !prestacaoCompetencia}
+              loading={gerarPrestacao.isPending}
+              onClick={() => gerarPrestacao.mutate()}
+            >
+              Gerar PDF
+            </Button>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Receitas da competência, taxa de administração, repasse líquido e pendências com mora.
+            </Typography.Text>
+          </Space>
+        </Card>
+      )}
+
+      <Card
+        title="Financeiro — mensalidades"
+        extra={<Typography.Text type="secondary">Repasse líquido = aluguel − taxa de administração</Typography.Text>}
+      >
       <Space style={{ marginBottom: 16 }} wrap>
         <Select
           placeholder="Status"
@@ -111,6 +165,15 @@ export default function FinanceiroList() {
           { title: 'Total', dataIndex: 'valorTotal', render: (v: number) => <strong>{brl(v)}</strong> },
           { title: 'Repasse líq.', dataIndex: 'valorRepasseLiquido', render: brl },
           { title: 'Status', dataIndex: 'status', render: (s: MensalidadeStatus) => <Tag color={statusColor(s)}>{MENSALIDADE_STATUS[s]}</Tag> },
+          {
+            title: 'Atraso', dataIndex: 'diasAtraso',
+            render: (d: number | null) => (d ? <Tag color="red">{d}d</Tag> : '—'),
+          },
+          {
+            title: 'Multa + juros', dataIndex: 'multaMora',
+            render: (multa: number | null, m) =>
+              m.status === 'atrasado' && multa != null ? brl(multa + (m.jurosMora ?? 0)) : '—',
+          },
           { title: 'Pago em', dataIndex: 'dataPagamento', render: dt },
           {
             title: 'Ações',
@@ -144,7 +207,8 @@ export default function FinanceiroList() {
           }}
         />
       )}
-    </Card>
+      </Card>
+    </Space>
   );
 }
 

@@ -100,6 +100,25 @@ export const MensalidadesApi = {
     downloadBlob(`/mensalidades/${m.id}/recibo`, `recibo-${m.contratoNumero}-${String(m.sequencia).padStart(2, '0')}.pdf`),
 };
 
+// ---------------------------------------------------------------- B3: prestação de contas
+
+export const PrestacaoApi = {
+  gerar: async (competencia: string, proprietarioId: number, nome: string) => {
+    const res = await api.get('/prestacao', {
+      params: { competencia, proprietarioId },
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(res.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `prestacao-${nome.replace(/\s+/g, '-').toLowerCase()}-${competencia.slice(0, 7)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+};
+
 // ---------------------------------------------------------------- dashboard / cláusulas / usuários
 
 export const DashboardApi = {

@@ -204,4 +204,83 @@ public class Fase2Tests : IClassFixture<ApiFixture>
 
         Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
     }
+
+    // ------------------------------------------------------------------ B3: prestação de contas
+
+    [Fact]
+    public async Task PrestacaoDeContas_GeraPdfComDadosDoMes()
+    {
+        // Financeiro pode gerar (matriz RBAC); João (id 1) é proprietário do imóvel 1.
+        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+        var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
+        var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
+
+        var resposta = await financeiro.GetAsync(
+            $"/api/prestacao?competencia={primeiroDia:yyyy-MM-dd}&proprietarioId=1");
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        Assert.Equal("application/pdf", resposta.Content.Headers.ContentType?.MediaType);
+        var bytes = await resposta.Content.ReadAsByteArrayAsync();
+        Assert.True(bytes.Length > 5_000, $"PDF pequeno demais: {bytes.Length}");
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+    }
+
+    [Fact]
+    public async Task PrestacaoDeContas_CompetenciaInvalida_Retorna400()
+    {
+        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+
+        var resposta = await financeiro.GetAsync(
+            $"/api/prestacao?competencia={DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}&proprietarioId=1");
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task PrestacaoDeContas_CorretorNaoPode_Retorna403()
+    {
+        var corretora = await _api.ClienteAutenticadoAsync("corretora@imobiliaria.local", "***REMOVED***");
+        var competencia = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-2);
+        var primeiroDia = new DateOnly(competencia.Year, competencia.Month, 1);
+
+        var resposta = await corretora.GetAsync(
+            $"/api/prestacao?competencia={primeiroDia:yyyy-MM-dd}&proprietarioId=1");
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
+
+    // ------------------------------------------------------------------ B6: mora nas mensalidades
+
+    [Fact]
+    public async Task MensalidadeAtrasada_ExibeDiasDeAtrasoEEncargos()
+    {
+        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+
+        // A 2ª mensalidade do seed (competência do mês passado) está Atrasada.
+        var json = await ApiFixture.GetJsonAsync(financeiro, "/api/mensalidades?status=atrasado&tamanho=10");
+
+        var items = json.GetProperty("items").EnumerateArray().ToList();
+        Assert.NotEmpty(items);
+
+        foreach (var m in items)
+        {
+            Assert.True(m.GetProperty("diasAtraso").GetInt32() > 0);
+            Assert.True(m.GetProperty("multaMora").GetDecimal() > 0);
+            Assert.True(m.GetProperty("jurosMora").GetDecimal() > 0);
+        }
+    }
+
+    [Fact]
+    public async Task MensalidadePaga_NaoPossuiMora()
+    {
+        var financeiro = await _api.ClienteAutenticadoAsync("financeiro@imobiliaria.local", "***REMOVED***");
+
+        var json = await ApiFixture.GetJsonAsync(financeiro, "/api/mensalidades?status=pago&tamanho=5");
+
+        foreach (var m in json.GetProperty("items").EnumerateArray())
+        {
+            Assert.True(m.TryGetProperty("diasAtraso", out var d) && d.ValueKind == JsonValueKind.Null);
+            Assert.True(m.TryGetProperty("multaMora", out var multa) && multa.ValueKind == JsonValueKind.Null);
+        }
+    }
 }
