@@ -2,8 +2,8 @@ import { api } from './client';
 import type {
   Checklist, Clausula, ClausulaInput, Contrato, ContratoInput, ContratoResumo,
   Dashboard, Documento, DocumentoStatus, DocumentoTipo, Foto, Imovel, ImovelInput,
-  ImovelResumo, LoginResponse, Mensalidade, PagedResult, Pessoa, PessoaInput,
-  PessoaResumo, Usuario,
+  ImovelResumo, Lead, LeadManualInput, LeadResumo, LoginResponse, Mensalidade,
+  PagedResult, Pessoa, PessoaInput, PessoaResumo, Usuario,
 } from './types';
 
 // ---------------------------------------------------------------- download de PDFs
@@ -104,6 +104,21 @@ export const MensalidadesApi = {
 
 export const DashboardApi = {
   montar: () => api.get<Dashboard>('/dashboard').then((r) => r.data),
+};
+
+// ---------------------------------------------------------------- leads (Fase 2)
+
+export const LeadsApi = {
+  listar: (params: Record<string, unknown>) =>
+    api.get<PagedResult<LeadResumo>>('/leads', { params }).then((r) => r.data),
+  obter: (id: number) => api.get<Lead>(`/leads/${id}`).then((r) => r.data),
+  criar: (data: LeadManualInput) => api.post<Lead>('/leads', data).then((r) => r.data),
+  atualizar: (id: number, status: string, corretorResponsavelId: number | null) =>
+    api.put<Lead>(`/leads/${id}`, { status, corretorResponsavelId }).then((r) => r.data),
+  interacao: (id: number, texto: string) =>
+    api.post<Lead>(`/leads/${id}/interacoes`, { texto }).then((r) => r.data),
+  corretores: () =>
+    api.get<{ id: number; nome: string }[]>('/leads/corretores').then((r) => r.data),
 };
 
 export const ClausulasApi = {

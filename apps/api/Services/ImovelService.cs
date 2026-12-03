@@ -64,6 +64,8 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
             imovel.Quartos, imovel.Banheiros, imovel.Vagas, imovel.AreaUtil, imovel.AreaTotal,
             imovel.ValorAluguel, imovel.ValorCondominio, imovel.ValorIptu, imovel.TaxaAdministracaoPercentual,
             imovel.Descricao, imovel.ObservacoesInternas,
+            imovel.AnuncioTitulo, imovel.AnuncioDescricao,
+            imovel.PublicarZapVivaReal, imovel.PublicarOlx, imovel.PublicarSite,
             imovel.Fotos.OrderBy(f => f.Ordem).Select(f => new FotoDto(f.Id, f.NomeArquivo, f.Ordem, f.Capa)).ToList(),
             imovel.CriadoEm);
     }
@@ -196,6 +198,11 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         i.TaxaAdministracaoPercentual = dto.TaxaAdministracaoPercentual;
         i.Descricao = NuloSeVazio(dto.Descricao);
         i.ObservacoesInternas = NuloSeVazio(dto.ObservacoesInternas);
+        i.AnuncioTitulo = NuloSeVazio(dto.AnuncioTitulo);
+        i.AnuncioDescricao = NuloSeVazio(dto.AnuncioDescricao);
+        i.PublicarZapVivaReal = dto.PublicarZapVivaReal;
+        i.PublicarOlx = dto.PublicarOlx;
+        i.PublicarSite = dto.PublicarSite;
 
         if (i.ValorAluguel <= 0)
             throw new ValidationException("O valor do aluguel deve ser maior que zero.");

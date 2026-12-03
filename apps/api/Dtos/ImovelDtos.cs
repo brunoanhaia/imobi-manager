@@ -23,7 +23,13 @@ public record CreateUpdateImovelDto(
     decimal ValorIptu,
     decimal TaxaAdministracaoPercentual,
     string? Descricao,
-    string? ObservacoesInternas
+    string? ObservacoesInternas,
+    // ---- anúncio e publicação (Fase 2)
+    string? AnuncioTitulo,
+    string? AnuncioDescricao,
+    bool PublicarZapVivaReal,
+    bool PublicarOlx,
+    bool PublicarSite
 );
 
 public record FotoDto(int Id, string NomeArquivo, int Ordem, bool Capa);
@@ -69,6 +75,11 @@ public record ImovelDto(
     decimal TaxaAdministracaoPercentual,
     string? Descricao,
     string? ObservacoesInternas,
+    string? AnuncioTitulo,
+    string? AnuncioDescricao,
+    bool PublicarZapVivaReal,
+    bool PublicarOlx,
+    bool PublicarSite,
     IReadOnlyList<FotoDto> Fotos,
     DateTime CriadoEm
 );

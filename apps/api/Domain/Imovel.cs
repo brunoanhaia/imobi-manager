@@ -39,6 +39,17 @@ public class Imovel
     public string? Descricao { get; set; }
     public string? ObservacoesInternas { get; set; }
 
+    // -------------------------------------------------------------- anúncio (Fase 2)
+    /// <summary>Título de anúncio usado nos portais/site; fallback: Descrição.</summary>
+    public string? AnuncioTitulo { get; set; }
+    public string? AnuncioDescricao { get; set; }
+    /// <summary>Publicar no feed padrão VRSync (Zap + VivaReal) — RF-PORT-01.</summary>
+    public bool PublicarZapVivaReal { get; set; }
+    /// <summary>Publicar no feed OLX (VRSync) — RF-PORT-01.</summary>
+    public bool PublicarOlx { get; set; }
+    /// <summary>Expor na API pública v1 (site) — RF-APIPUB-01.</summary>
+    public bool PublicarSite { get; set; }
+
     public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
 
     public List<ImovelFoto> Fotos { get; set; } = new();

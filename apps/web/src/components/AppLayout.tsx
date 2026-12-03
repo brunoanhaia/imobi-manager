@@ -1,7 +1,7 @@
 import { Layout, Menu, Tag, Typography } from 'antd';
 import {
   ApartmentOutlined, BankOutlined, ContainerOutlined, DashboardOutlined,
-  FileTextOutlined, LogoutOutlined, TeamOutlined, UserOutlined,
+  FileTextOutlined, LogoutOutlined, TeamOutlined, ThunderboltOutlined, UserOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -20,6 +20,9 @@ export default function AppLayout() {
     { key: '/imoveis', icon: <ApartmentOutlined />, label: 'Imóveis' },
     { key: '/contratos', icon: <FileTextOutlined />, label: 'Contratos' },
     { key: '/financeiro', icon: <BankOutlined />, label: 'Financeiro' },
+    ...(hasRole('Admin', 'Corretor')
+      ? [{ key: '/leads', icon: <ThunderboltOutlined />, label: 'Leads' }]
+      : []),
     ...(hasRole('Admin')
       ? [
           { key: '/clausulas', icon: <ContainerOutlined />, label: 'Cláusulas' },

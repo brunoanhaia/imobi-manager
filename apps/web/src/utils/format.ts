@@ -104,6 +104,40 @@ export const ROLE_LABEL: Record<string, string> = {
   Financeiro: 'Financeiro',
 };
 
+export const LEAD_ORIGEM: Record<string, string> = {
+  site: 'Site',
+  zap: 'Zap',
+  vivaReal: 'VivaReal',
+  olx: 'OLX',
+  manual: 'Manual',
+};
+
+export const LEAD_STATUS: Record<string, string> = {
+  novo: 'Novo',
+  emAtendimento: 'Em atendimento',
+  visitaAgendada: 'Visita agendada',
+  convertido: 'Convertido',
+  perdido: 'Perdido',
+};
+
+export const leadStatusColor = (status: string) =>
+  ({
+    novo: 'gold',
+    emAtendimento: 'processing',
+    visitaAgendada: 'cyan',
+    convertido: 'green',
+    perdido: 'default',
+  })[status] ?? 'default';
+
+export const leadOrigemColor = (origem: string) =>
+  ({
+    site: 'blue',
+    zap: 'geekblue',
+    vivaReal: 'orange',
+    olx: 'volcano',
+    manual: 'default',
+  })[origem] ?? 'default';
+
 /** Status de tag colorida por situação de mensalidade. */
 export const statusColor = (status: MensalidadeStatus) =>
   ({ pendente: 'blue', pago: 'green', atrasado: 'red', cancelada: 'default' })[status];

@@ -133,7 +133,6 @@ export interface Foto {
   ordem: number;
   capa: boolean;
 }
-
 export interface ImovelResumo {
   id: number;
   codigo: string;
@@ -175,6 +174,11 @@ export interface Imovel {
   taxaAdministracaoPercentual: number;
   descricao: string | null;
   observacoesInternas: string | null;
+  anuncioTitulo: string | null;
+  anuncioDescricao: string | null;
+  publicarZapVivaReal: boolean;
+  publicarOlx: boolean;
+  publicarSite: boolean;
   fotos: Foto[];
   criadoEm: string;
 }
@@ -201,6 +205,11 @@ export interface ImovelInput {
   taxaAdministracaoPercentual: number;
   descricao?: string | null;
   observacoesInternas?: string | null;
+  anuncioTitulo?: string | null;
+  anuncioDescricao?: string | null;
+  publicarZapVivaReal: boolean;
+  publicarOlx: boolean;
+  publicarSite: boolean;
 }
 
 // ---------------------------------------------------------------- contratos
@@ -334,12 +343,65 @@ export interface Mensalidade {
   valorRepasseLiquido: number;
 }
 
+// ---------------------------------------------------------------- leads
+
+export type LeadOrigem = 'site' | 'zap' | 'vivaReal' | 'olx' | 'manual';
+export type LeadStatus = 'novo' | 'emAtendimento' | 'visitaAgendada' | 'convertido' | 'perdido';
+
+export interface LeadResumo {
+  id: number;
+  nome: string;
+  email: string | null;
+  telefone: string | null;
+  origem: LeadOrigem;
+  imovelId: number | null;
+  imovelCodigo: string | null;
+  corretorResponsavelId: number | null;
+  corretorNome: string | null;
+  status: LeadStatus;
+  criadoEm: string;
+}
+
+export interface LeadInteracao {
+  id: number;
+  usuarioNome: string;
+  data: string;
+  texto: string;
+}
+
+export interface Lead {
+  id: number;
+  nome: string;
+  email: string | null;
+  telefone: string | null;
+  mensagem: string | null;
+  origem: LeadOrigem;
+  imovelId: number | null;
+  imovelCodigo: string | null;
+  imovelEndereco: string | null;
+  corretorResponsavelId: number | null;
+  corretorNome: string | null;
+  status: LeadStatus;
+  criadoEm: string;
+  interacoes: LeadInteracao[];
+}
+
+export interface LeadManualInput {
+  nome: string;
+  email?: string | null;
+  telefone?: string | null;
+  mensagem?: string | null;
+  imovelId?: number | null;
+  origem: LeadOrigem;
+}
+
 // ---------------------------------------------------------------- dashboard
 
 export interface Dashboard {
   imoveisDisponiveis: number;
   imoveisLocados: number;
   contratosAtivos: number;
+  leadsNovos: number;
   receitaMensalPrevista: number;
   mensalidadesAVencer: number;
   valorAVencer: number;
