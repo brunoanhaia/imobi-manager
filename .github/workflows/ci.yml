@@ -56,3 +56,24 @@ jobs:
       - name: Build (tsc --noEmit + vite build)
         run: npm run build
         working-directory: apps/web
+
+  site:
+    name: Site público (Next.js) — build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/site/package-lock.json
+
+      - name: Dependências
+        run: npm ci
+        working-directory: apps/site
+
+      # Sem API no CI o site degrada sem erro (fetch protegido por try/catch).
+      - name: Build (next build)
+        run: npm run build
+        working-directory: apps/site

@@ -1,0 +1,189 @@
+:root {
+  --azul: #1d4ed8;
+  --azul-escuro: #0f172a;
+  --cinza-bg: #f4f5f7;
+  --borda: #e2e5ea;
+  --texto: #1f2937;
+  --texto-suave: #6b7280;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--texto);
+  background: #fff;
+}
+
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+
+.container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+/* ---------- header ---------- */
+.site-header {
+  border-bottom: 1px solid var(--borda);
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.site-header .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+}
+.brand { font-weight: 800; font-size: 20px; color: var(--azul-escuro); }
+.brand span { color: var(--azul); }
+.site-header nav { display: flex; gap: 24px; font-weight: 500; }
+.site-header nav a:hover { color: var(--azul); }
+
+/* ---------- hero ---------- */
+.hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
+  color: #fff;
+  padding: 64px 0;
+}
+.hero h1 { margin: 0 0 8px; font-size: 34px; }
+.hero p { margin: 0; opacity: 0.85; }
+
+/* ---------- busca ---------- */
+.filtros {
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  padding: 16px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.filtros label { display: block; font-size: 12px; font-weight: 600; color: var(--texto-suave); margin-bottom: 4px; }
+.filtros input, .filtros select {
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 14px;
+  min-width: 160px;
+}
+.filtros input { min-width: 220px; }
+.btn {
+  background: var(--azul);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn-secundario { background: #fff; color: var(--azul); border: 1px solid var(--azul); }
+
+/* ---------- listagem ---------- */
+.secao { padding: 40px 0 64px; }
+.secao h2 { margin: 0 0 20px; font-size: 24px; }
+.grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 20px;
+}
+.card {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.card:hover { box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); transform: translateY(-2px); }
+.card .foto { height: 170px; background: var(--cinza-bg); }
+.card .foto img { width: 100%; height: 100%; object-fit: cover; }
+.card .sem-foto {
+  height: 170px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9ca3af;
+  font-size: 13px;
+  background: linear-gradient(135deg, #e5e7eb, #f3f4f6);
+}
+.card .corpo { padding: 14px 16px 16px; }
+.card .titulo { font-weight: 700; font-size: 15px; margin: 0 0 4px; }
+.card .local { color: var(--texto-suave); font-size: 13px; margin: 0 0 10px; }
+.card .preco { color: var(--azul); font-weight: 800; font-size: 18px; margin: 0 0 8px; }
+.card .detalhes { display: flex; gap: 12px; color: var(--texto-suave); font-size: 12.5px; }
+.card .detalhes span::before { content: '· '; }
+
+.paginacao { display: flex; gap: 8px; margin-top: 24px; align-items: center; justify-content: center; }
+.paginacao a, .paginacao .atual {
+  padding: 8px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.paginacao .atual { background: var(--azul); color: #fff; border-color: var(--azul); }
+
+.vazio {
+  text-align: center;
+  color: var(--texto-suave);
+  padding: 48px 0;
+  background: var(--cinza-bg);
+  border-radius: 10px;
+}
+
+/* ---------- ficha ---------- */
+.ficha { display: grid; grid-template-columns: 1fr 340px; gap: 28px; padding: 32px 0 64px; }
+@media (max-width: 860px) { .ficha { grid-template-columns: 1fr; } }
+.galeria { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.galeria .principal { grid-column: 1 / -1; height: 380px; background: var(--cinza-bg); }
+.galeria img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.galeria .secundaria { height: 110px; }
+.sem-fotos {
+  display: flex; align-items: center; justify-content: center;
+  height: 240px; background: var(--cinza-bg); color: #9ca3af;
+  border-radius: 8px;
+}
+.ficha h1 { margin: 12px 0 4px; font-size: 26px; }
+.ficha .local { color: var(--texto-suave); margin: 0 0 16px; }
+.ficha .preco { color: var(--azul); font-size: 28px; font-weight: 800; margin: 0 0 16px; }
+.encargos { color: var(--texto-suave); font-size: 14px; margin: 0 0 20px; }
+.caracteristicas { display: flex; gap: 18px; flex-wrap: wrap; padding: 14px 0; border-top: 1px solid var(--borda); border-bottom: 1px solid var(--borda); }
+.caracteristicas span { font-size: 14px; color: var(--texto); }
+.caracteristicas strong { display: block; font-size: 18px; }
+.descricao { line-height: 1.7; color: var(--texto); white-space: pre-line; }
+
+.lateral {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 20px;
+  position: sticky;
+  top: 84px;
+  height: fit-content;
+}
+.lateral h3 { margin: 0 0 14px; font-size: 17px; }
+.lateral .resumo { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; }
+.lateral .resumo.total { font-weight: 700; border-top: 1px solid var(--borda); margin-top: 6px; padding-top: 10px; }
+.lateral form { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.lateral input, .lateral textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+}
+.sucesso { color: #166534; font-weight: 600; font-size: 14px; }
+.erro { color: #dc2626; font-size: 13px; }
+
+/* ---------- footer ---------- */
+.site-footer {
+  background: var(--azul-escuro);
+  color: #cbd5e1;
+  padding: 32px 0;
+  font-size: 14px;
+}
+.site-footer .container { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.site-footer .brand { color: #fff; }
