@@ -341,6 +341,10 @@ export interface Mensalidade {
   formaPagamento: FormaPagamento | null;
   observacao: string | null;
   valorRepasseLiquido: number;
+  /// <summary>Encargos moratórios (B6) quando atrasada.</summary>
+  diasAtraso: number | null;
+  multaMora: number | null;
+  jurosMora: number | null;
 }
 
 // ---------------------------------------------------------------- leads

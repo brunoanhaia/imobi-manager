@@ -155,6 +155,8 @@ builder.Services.AddScoped<ImovelService>();
 builder.Services.AddScoped<ClausulaService>();
 builder.Services.AddScoped<ContratoService>();
 builder.Services.AddScoped<FinanceiroService>();
+builder.Services.AddScoped<PrestacaoService>();
+builder.Services.AddScoped<PrestacaoPdfGenerator>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<HangfireJobs>();
 

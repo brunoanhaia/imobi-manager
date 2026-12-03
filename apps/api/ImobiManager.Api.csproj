@@ -25,8 +25,11 @@
     <PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Projeto de testes vive em tests/ — fora do compile desta API -->
+    <!-- Projeto de testes vive em tests/ — fora do compile e dos itens desta API -->
     <Compile Remove="tests/**" />
+    <None Remove="tests/**" />
+    <Content Remove="tests/**" />
+    <EmbeddedResource Remove="tests/**" />
   </ItemGroup>
 
   <ItemGroup>

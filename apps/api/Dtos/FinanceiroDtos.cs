@@ -23,7 +23,13 @@ public record MensalidadeDto(
     FormaPagamento? FormaPagamento,
     string? Observacao,
     /// <summary>Valor líquido repassado ao proprietário (aluguel − taxa de administração).</summary>
-    decimal ValorRepasseLiquido
+    decimal ValorRepasseLiquido,
+    /// <summary>Encargos moratórios (B6): dias em atraso quando status Atrasado.</summary>
+    int? DiasAtraso,
+    /// <summary>Multa moratória (10% sobre o valor devido).</summary>
+    decimal? MultaMora,
+    /// <summary>Juros de mora (1% ao mês pro rata die).</summary>
+    decimal? JurosMora
 );
 
 public record BaixarMensalidadeDto(DateOnly? DataPagamento, decimal? ValorPago, FormaPagamento FormaPagamento, string? Observacao);
