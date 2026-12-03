@@ -154,6 +154,44 @@ Matriz RBAC (rota → perfis permitidos):
 | RF-SITE-02 | Formulário de interesse → `POST /leads` com origem rastreável "site"; CORS da API libera a origem do site (config `Cors:Origens`) | Envio pelo navegador entrega o lead no pipeline interno do painel (validado E2E) | ✅ |
 | RF-SITE-03 | Fotos do site via endpoint público por token (crawlers dos portais usam as mesmas URLs dos feeds) | Ficha exibe galeria; feed VRSync referencia as mesmas URLs | ✅ |
 
+## Módulo 9 — Suporte mobile (levantado em 03/12/2026 — **a validar com o cliente antes de implementar**)
+
+> Contexto: corretores operam em campo (visitas, vistorias, fotos) e a maioria dos
+> visitantes do site navega pelo celular. Dois sistemas, necessidades distintas.
+
+### 9.1 — Site público (crítico: a maior parte do tráfego de portais e anúncios vem de mobile)
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-MOB-SITE-01 | **Layout responsivo mobile-first**: home, busca e ficha plenamente usáveis em ≥ 360 px de largura, sem zoom horizontal | Ficha consultada em emulador 360×640 sem rolagem horizontal; grade vira coluna única | 🔜 |
+| RF-MOB-SITE-02 | **Fotos otimizadas para rede móvel**: carregamento tardio (lazy) e prioridade da capa no LCP | First Load ≤ 250 KB em 4G simulado; capa carrega antes do restante da galeria | 🔜 |
+| RF-MOB-SITE-03 | **Formulário de interesse com teclado correto**: `type=email`, `type=tel` e alvos de toque ≥ 44 px | Em device: campo e-mail abre teclado de e-mail; telefone abre teclado numérico; botão clicável com o dedo sem erro | 🔜 |
+| RF-MOB-SITE-04 | **Ficha com dados críticos acima da dobra** em telas pequenas: preço, badge de finalidade, CTA de interesse e telefone da imobiliária visíveis sem rolar | Emulador 360×640: os 4 elementos visíveis no primeiro viewport | 🔜 |
+| RF-MOB-SITE-05 | **Busca operável com uma mão**: filtros colapsáveis, envio por botão fixo de fácil alcance | Filtros abrem/fecham com toque; busca completa sem rolar a página | 🔜 |
+| RNF-MOB-SITE-01 | Testado nos navegadores móveis reais: iOS Safari e Android Chrome | Página renderizada sem erros de console nos dois; validação visual por screenshot em 2 tamanhos (360 e 768) | 🔜 |
+
+### 9.2 — Painel interno (corretor em campo: o que realmente precisa do celular)
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-MOB-PAINEL-01 | **Navegação responsiva**: menu lateral colapsa em drawer inferior/superior em telas ≤ 768 px; usuário desloga sem zoom | Login → dashboard → qualquer seção navegável em 360 px | 🔜 |
+| RF-MOB-PAINEL-02 | **Tabelas responsivas**: em telas pequenas, a linha vira cartão expandidível (colunas críticas visíveis, resto em expansão) — imóveis, mensalidades, leads, contratos | Em 360 px a tabela de mensalidades mostra contrato/valor/vencimento + ações sem rolar horizontal | 🔜 |
+| RF-MOB-PAINEL-03 | **Fotos direto da câmera**: upload nos imóveis e vistorias abre a câmera (`capture="environment"`), além da galeria | Em device real: botão de foto abre câmera; foto anexa ao laudo sem passos extras | 🔜 |
+| RF-MOB-PAINEL-04 | **Vistoria completa em campo**: agendar, fotografar cada ambiente, marcar como realizada e baixar o laudo PDF — tudo pelo celular | Fluxo ponta a ponta executado em device/emulador sem desktop | 🔜 |
+| RF-MOB-PAINEL-05 | **Wizard de contrato adaptado**: etapas compactas com validação por passo, seletores com teclado apropriado (`inputmode` numérico para valores) | Wizard concluído em 360 px sem zoom; campo de valor abre teclado numérico | 🔜 |
+| RF-MOB-PAINEL-06 | **Pendências visíveis em campo**: dashboard e checklist documental legíveis no celular (o corretor cobrou os documentos na visita) | Checklist com status/pendências operável em 360 px, incluindo aprovar/rejeitar | 🔜 |
+| RNF-MOB-PAINEL-01 | **Sem dependência de hover**: toda ação utilizável por toque (tooltips viram ícone de info ou texto) | Auditoria de componentes: nenhuma ação exclusiva de mouse | 🔜 |
+| RNF-MOB-PAINEL-02 | Ant Design breakpoint consistente: formulários de 1 coluna ≤ 768 px, botões de ação com altura ≥ 40 px | Formulário de imóvel aberto em 360 px sem zoom | 🔜 |
+
+### 9.3 — Decisões de negócio pendentes (definem o alcance antes de implementar)
+
+| # | Pergunta | Alternativas e impacto |
+|---|----------|------------------------|
+| D-MOB-01 | O painel precisa de **paridade total** em mobile ou apenas **tarefas de campo** (vistorias, fotos, leads, consulta de imóveis, checklist documental)? | Tarefas de campo: escopo enxuto e rápido de entregar. Paridade total inclui financeiro/contratos no celular — mais esforço e menos uso real |
+| D-MOB-02 | **PWA para o site** (instalável na tela inicial, com cache offline das fichas)? | Alto valor para visitante recorrente; custo médio de implementação (manifest + service worker) |
+| D-MOB-03 | **PWA para o painel** (corretor usa como app nativo; dados de campo toleram reconexão)? | Crítico se vistorias forem feitas onde o sinal é fraco (prédios com porão/garagem); exige estratégia offline-first no módulo de vistoria |
+| D-MOB-04 | Precisamos de **app nativo/híbrido** no roadmap ou o responsivo atende? | Recomendação técnica: responsivo + PWA cobre os cenários atuais por uma fração do custo; reavaliar nativo só se houver necessidade de hardware do aparelho (GPS em visita, assinatura na tela etc.) |
+
 ## Backlog inspirado em sistemas de mercado — **validado pelo cliente (03/12/2026)**
 
 > Pesquisa de comparativos públicos (Kenlo, Jetimob, Imoview, Vista, Alugo, ProsperImob e similares).
