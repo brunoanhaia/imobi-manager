@@ -1,0 +1,158 @@
+using ImobiManager.Api.Common;
+using ImobiManager.Api.Data;
+using ImobiManager.Api.Domain;
+using ImobiManager.Api.Dtos;
+using ImobiManager.Api.Pdf;
+using Microsoft.EntityFrameworkCore;
+
+namespace ImobiManager.Api.Services;
+
+/// <summary>Cobrança mensal: listagem, baixa, estorno e recibo (RF-FIN-01..04).</summary>
+public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerator, ICurrentUser currentUser)
+{
+    private IQueryable<Mensalidade> BaseQuery => db.Mensalidades
+        .AsNoTracking()
+        .Include(m => m.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
+        .Include(m => m.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!);
+
+    public async Task<PagedResult<MensalidadeDto>> ListarAsync(
+        MensalidadeStatus? status, DateOnly? competencia, DateOnly? vencimentoDe, DateOnly? vencimentoAte,
+        int? contratoId, string? search, int? pagina, int? tamanho)
+    {
+        var (pag, tam) = Paging.Normalizar(pagina, tamanho);
+        var query = BaseQuery.AsQueryable();
+
+        if (status.HasValue) query = query.Where(m => m.Status == status.Value);
+        if (competencia.HasValue)
+        {
+            var comp = new DateOnly(competencia.Value.Year, competencia.Value.Month, 1);
+            query = query.Where(m => m.Competencia == comp);
+        }
+        if (vencimentoDe.HasValue) query = query.Where(m => m.Vencimento >= vencimentoDe.Value);
+        if (vencimentoAte.HasValue) query = query.Where(m => m.Vencimento <= vencimentoAte.Value);
+        if (contratoId.HasValue) query = query.Where(m => m.ContratoId == contratoId.Value);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var termo = search.Trim().ToLower();
+            query = query.Where(m =>
+                m.Contrato!.Numero.ToLower().Contains(termo) ||
+                m.Contrato.Imovel!.Logradouro.ToLower().Contains(termo) ||
+                m.Contrato.Partes.Any(p => p.Papel == PartePapel.Locatario &&
+                    p.Pessoa!.Nome.ToLower().Contains(termo)));
+        }
+
+        var total = await query.CountAsync();
+        var items = await query
+            .OrderBy(m => m.Vencimento)
+            .Skip((pag - 1) * tam).Take(tam)
+            .ToListAsync();
+
+        return new PagedResult<MensalidadeDto>(items.Select(ToDto).ToList(), pag, tam, total);
+    }
+
+    public async Task<MensalidadeDto> ObterAsync(int id)
+    {
+        var m = await BaseQuery.FirstOrDefaultAsync(x => x.Id == id)
+            ?? throw new NotFoundException("Mensalidade não encontrada.");
+        return ToDto(m);
+    }
+
+    /// <summary>RF-FIN-02: registra o pagamento (baixa).</summary>
+    public async Task<MensalidadeDto> BaixarAsync(int id, BaixarMensalidadeDto dto)
+    {
+        var m = await db.Mensalidades
+            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
+            .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
+            .FirstOrDefaultAsync(x => x.Id == id)
+            ?? throw new NotFoundException("Mensalidade não encontrada.");
+
+        if (m.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
+            throw new ConflictException("A mensalidade já foi baixada ou está cancelada.");
+
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        var dataPagamento = dto.DataPagamento ?? hoje;
+        if (dataPagamento > hoje)
+            throw new ValidationException("A data de pagamento não pode ser futura.");
+
+        var valorPago = dto.ValorPago ?? m.ValorTotal;
+        if (valorPago <= 0)
+            throw new ValidationException("O valor pago deve ser maior que zero.");
+
+        m.Status = MensalidadeStatus.Pago;
+        m.DataPagamento = dataPagamento;
+        m.ValorPago = valorPago;
+        m.FormaPagamento = dto.FormaPagamento;
+        m.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
+        m.BaixadoPorId = currentUser.Id;
+
+        await db.SaveChangesAsync();
+        return ToDto(m);
+    }
+
+    /// <summary>RF-FIN-02: estorno restaura o status anterior ao pagamento.</summary>
+    public async Task<MensalidadeDto> EstornarAsync(int id)
+    {
+        var m = await db.Mensalidades
+            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
+            .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
+            .FirstOrDefaultAsync(x => x.Id == id)
+            ?? throw new NotFoundException("Mensalidade não encontrada.");
+
+        if (m.Status != MensalidadeStatus.Pago)
+            throw new ConflictException("Apenas mensalidades pagas podem ser estornadas.");
+
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        m.Status = m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
+        m.DataPagamento = null;
+        m.ValorPago = null;
+        m.FormaPagamento = null;
+        m.BaixadoPorId = null;
+        m.Observacao = $"Estornado em {hoje:dd/MM/yyyy}.";
+
+        await db.SaveChangesAsync();
+        return ToDto(m);
+    }
+
+    /// <summary>RF-FIN-03: recibo em PDF (somente após o pagamento).</summary>
+    public byte[] GerarRecibo(int id)
+    {
+        var m = db.Mensalidades
+            .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!)
+            .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)
+            .AsNoTracking()
+            .FirstOrDefault(x => x.Id == id)
+            ?? throw new NotFoundException("Mensalidade não encontrada.");
+
+        if (m.Status != MensalidadeStatus.Pago)
+            throw new ConflictException("O recibo só fica disponível após a baixa do pagamento.");
+
+        return reciboGenerator.Gerar(m);
+    }
+
+    /// <summary>RF-FIN-05 (parte 1): marca como atrasadas as pendentes vencidas (job diário).</summary>
+    public async Task<int> MarcarAtrasadasAsync()
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
+        return await db.Mensalidades
+            .Where(m => m.Status == MensalidadeStatus.Pendente && m.Vencimento < hoje)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MensalidadeStatus.Atrasado));
+    }
+
+    private static MensalidadeDto ToDto(Mensalidade m)
+    {
+        var c = m.Contrato!;
+        var locatario = c.Partes
+            .FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
+        var taxa = c.TaxaAdministracaoPercentual;
+
+        return new MensalidadeDto(
+            m.Id, c.Id, c.Numero, c.ImovelId,
+            $"{c.Imovel!.Logradouro}, {c.Imovel.Numero}",
+            locatario,
+            c.Imovel.Proprietario!.Nome,
+            m.Competencia, m.Vencimento,
+            m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorTotal, m.Sequencia,
+            m.Status, m.DataPagamento, m.ValorPago, m.FormaPagamento, m.Observacao,
+            Math.Round(m.ValorAluguel * (1 - taxa / 100m), 2, MidpointRounding.AwayFromZero));
+    }
+}
