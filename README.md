@@ -69,8 +69,11 @@ apps/
 
 ## Roadmap
 
-### Fases 1–3 — concluídas ✅
-Sistema interno completo (gestão, contratos, financeiro, documentos), portais via feed VRSync, API pública v1 e site público Next.js — ver `docs/requisitos.md` para o rastreio completo.
+### Fases 1–3 + venda — concluídas ✅
+Sistema interno completo (gestão, contratos, financeiro, documentos, venda), portais via feed VRSync, API pública v1 e site público Next.js — ver `docs/requisitos.md` para o rastreio completo.
+
+### Suporte mobile — requisitos levantados, aguardando validação (Módulo 9)
+Site responsivo mobile-first (RF-MOB-SITE) e painel operável em campo (RF-MOB-PAINEL), com decisões pendentes em D-MOB-01..04 (paridade total × tarefas de campo; PWA site/painel; nativo no roadmap).
 
 ### Backlog de mercado — em andamento (sequência acordada B3→B6→B4→B2→B5→B7→B1→B8)
 
