@@ -69,25 +69,21 @@ apps/
 
 ## Roadmap
 
-### Fase 2 — contratada
-- **RF-PORT-01** Feeds XML: padrão Zap (Zap+VivaReal) e OLX com adaptadores isolados; imóvel locado sai do feed automaticamente.
-- **RF-APIPUB-01** API pública v1 (token + rate limit): busca, ficha e POST de leads — o site **nunca** acessa o banco interno.
-- **RF-LEAD-01** Pipeline de leads: origem rastreável, corretor responsável, histórico e conversão em inquilino.
+### Fases 1–3 — concluídas ✅
+Sistema interno completo (gestão, contratos, financeiro, documentos), portais via feed VRSync, API pública v1 e site público Next.js — ver `docs/requisitos.md` para o rastreio completo.
 
-### Fase 3 — contratada
-- **RF-SITE-01** Site público Next.js (SSR/ISR) consumindo a API pública, com webhook de revalidação.
+### Backlog de mercado — em andamento (sequência acordada B3→B6→B4→B2→B5→B7→B1→B8)
 
-### Backlog inspirado no mercado (Kenlo, Jetimob, Imoview, Vista, Alugo, ProsperImob)
-> Sugestões mapeadas a partir de comparativos públicos de sistemas brasileiros — a validar com o negócio:
-
-1. **DIMOB e informes de rendimentos** — obrigação fiscal da imobiliária (Receita Federal) e informe de aluguéis para o IR do locador. *Sistemas maduros trazem nativo; alto valor, esforço médio.*
-2. **Boletos/PIX com baixa automática** — gateways (Efí, PJBank) com conciliação. *Hoje a baixa é manual; mudaria o fluxo do financeiro.*
-3. **Prestação de contas ao proprietário** — relatório mensal (receitas, taxas, repasse líquido) e repasse automático. *A imobiliária usa para fidelizar locadores.*
-4. **Notificações (WhatsApp/e-mail)** — lembrete de vencimento, aviso de atraso e pendências documentais.
-5. **Vistoria de entrada/saída** — laudo fotográfico anexado ao contrato.
-6. **Controle de inadimplência ativo** — juros/multa moratória calculados e cobrança escalonada (a infra já existe: status Atrasado + regras no contrato).
-7. **Índices automáticos (IBGE/FGV)** — busca do IPCA/IGP-M real na internet para o reajuste (hoje o percentual é digitado).
-8. **OCR + leitura de documentos** — pré-preenchimento do cadastro a partir do RG/CNH enviados.
+| # | Status |
+|---|--------|
+| **B3** Prestação de contas ao proprietário | ✅ PDF por competência/proprietário com repasse líquido e mora |
+| **B6** Inadimplência ativa | ✅ multa 10% + juros 1%/mês pro rata die em toda atrasada e na prestação |
+| **B4** Notificações | ✅ e-mail de vencimento (3 dias) e atraso via SMTP configurável, job 08:00 + disparo manual; WhatsApp aguarda provedor |
+| **B7** Índices automáticos | ✅ IPCA acumulado 12m via IBGE com sugestão no reajuste; IGP-M manual (sem API pública) |
+| **B5** Vistorias | ✅ laudo de entrada/saída com ambientes, fotos e PDF no detalhe do contrato |
+| **B2** Boletos/PIX automáticos | **aguarda escolha do gateway** (Efí, PJBank…) — baixa manual + recibo + prestação cobrem a operação |
+| **B1** DIMOB/informes | **aguarda validação do layout oficial com o contador** |
+| **B8** OCR de documentos | **aguarda escolha do provedor** |
 
 ## Convenções do repositório
 

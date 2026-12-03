@@ -161,10 +161,16 @@ Matriz RBAC (rota → perfis permitidos):
 | B1 | **DIMOB + informe de rendimentos do locador** (obrigação fiscal Receita Federal) | Imoview, Vista, Dommus | Alta — compliance |
 | B2 | Boletos/PIX com baixa automática (Efí, PJBank) | Alugo, Gestor Imobiliária | Alta — muda o fluxo do financeiro |
 | B3 | Prestação de contas mensal ao proprietário + repasse automático | Kenlo, Jetimob | ✅ implementado (PDF por competência/proprietário) |
-| B4 | Notificações WhatsApp/e-mail (vencimento, atraso, pendências) | Jetimob, ImobiHub | Média |
-| B5 | Vistoria de entrada/saída com laudo fotográfico | Imoview, ProsperImob | Média |
+| B4 | Notificações WhatsApp/e-mail (vencimento, atraso, pendências) | Jetimob, ImobiHub | ✅ e-mail implementado (SMTP configurável, job 08:00 + disparo manual); WhatsApp aguarda provedor |
+| B5 | Vistoria de entrada/saída com laudo fotográfico | Imoview, ProsperImob | ✅ implementado (laudo com ambientes, fotos e PDF) |
 | B6 | Inadimplência ativa (juros/multa moratória calculados + cobrança escalonada) | Gestor Imobiliária | ✅ implementado (mora em toda atrasada e na prestação) |
-| B7 | Índices IBGE/FGV automáticos para reajuste | Kenlo, iMovi | Média |
-| B8 | OCR de documentos (pré-preenchimento do cadastro) | Jetimob | Baixa |
+| B7 | Índices IBGE/FGV automáticos para reajuste | Kenlo, iMovi | ✅ IPCA via API v3 do IBGE (composição 12m) com botão de sugestão e degradação manual; IGP-M sem API pública oficial → manual documentado |
+| B8 | OCR de documentos (pré-preenchimento do cadastro) | Jetimob | Aguarda escolha do provedor (custo/precisão) |
+
+**Dependem de decisão externa do negócio:**
+
+- **B2 (boletos/PIX automáticos)** — exige escolha e credenciamento do gateway (Efí, PJBank, Cora…) e decisão de custo por boleto. O fluxo de baixa manual + recibo + prestação já cobre a operação até a integração.
+- **B1 (DIMOB + informes)** — a declaração exige validação do layout oficial vigente da Receita Federal com o contador da imobiliária antes da implementação.
+- **B8 (OCR)** — escolha de provedor e custo por leitura.
 
 \* ✅\* = agendamento verificado no dashboard do Hangfire; o disparo diário (06:00) ocorrerá em operação contínua.

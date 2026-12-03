@@ -399,6 +399,47 @@ export interface LeadManualInput {
   origem: LeadOrigem;
 }
 
+// ---------------------------------------------------------------- vistorias (B5)
+
+export type VistoriaTipo = 'entrada' | 'saida';
+export type VistoriaStatus = 'agendada' | 'realizada';
+
+export interface VistoriaItem {
+  comodo: string;
+  descricao: string;
+}
+
+export interface VistoriaFoto {
+  id: number;
+  nomeArquivo: string;
+  ordem: number;
+}
+
+export interface Vistoria {
+  id: number;
+  contratoId: number;
+  contratoNumero: string;
+  imovelEndereco: string;
+  locatarioNome: string;
+  tipo: VistoriaTipo;
+  status: VistoriaStatus;
+  data: string;
+  observacoesGerais: string | null;
+  acompanhanteLocatario: string | null;
+  criadoEm: string;
+  realizadaEm: string | null;
+  itens: VistoriaItem[];
+  fotos: VistoriaFoto[];
+}
+
+export interface VistoriaInput {
+  tipo: VistoriaTipo;
+  data: string;
+  observacoesGerais?: string | null;
+  acompanhanteLocatario?: string | null;
+  itens: VistoriaItem[];
+}
+
 // ---------------------------------------------------------------- dashboard
 
 export interface Dashboard {
