@@ -120,6 +120,8 @@ builder.Services.AddSingleton<IFileStorage>(_ =>
 
 // ============================================================ serviços
 builder.Services.Configure<EmpresaOptions>(builder.Configuration.GetSection("Empresa"));
+builder.Services.AddScoped<ContratoPdfGenerator>();
+builder.Services.AddScoped<ReciboPdfGenerator>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<PessoaService>();
