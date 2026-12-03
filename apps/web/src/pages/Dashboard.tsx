@@ -18,6 +18,16 @@ export default function Dashboard() {
         <Col xs={12} md={6}><Card><Statistic title="Imóveis disponíveis" value={data.imoveisDisponiveis} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="Imóveis locados" value={data.imoveisLocados} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="Contratos ativos" value={data.contratosAtivos} /></Card></Col>
+        <Col xs={12} md={6}>
+          <Card>
+            <Statistic
+              title="Leads novos"
+              value={data.leadsNovos}
+              valueStyle={data.leadsNovos > 0 ? { color: '#d97706' } : undefined}
+              suffix={data.leadsNovos > 0 ? <Link to="/leads"> →</Link> : undefined}
+            />
+          </Card>
+        </Col>
         <Col xs={12} md={6}><Card><Statistic title="Receita prevista do mês" value={data.receitaMensalPrevista} precision={2} prefix="R$" valueStyle={{ color: '#166534' }} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="A vencer (30 dias)" value={data.mensalidadesAVencer} suffix={`— ${brl(data.valorAVencer)}`} /></Card></Col>
         <Col xs={12} md={6}><Card><Statistic title="Vencidas" value={data.mensalidadesVencidas} valueStyle={{ color: '#dc2626' }} suffix={`— ${brl(data.valorVencido)}`} /></Card></Col>

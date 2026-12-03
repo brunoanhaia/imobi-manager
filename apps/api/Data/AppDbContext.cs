@@ -16,6 +16,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ContratoParte> ContratoPartes => Set<ContratoParte>();
     public DbSet<Reajuste> Reajustes => Set<Reajuste>();
     public DbSet<Mensalidade> Mensalidades => Set<Mensalidade>();
+    public DbSet<Lead> Leads => Set<Lead>();
+    public DbSet<LeadInteracao> LeadInteracoes => Set<LeadInteracao>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

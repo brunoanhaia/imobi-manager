@@ -282,6 +282,13 @@ namespace ImobiManager.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AnuncioDescricao")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AnuncioTitulo")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
                     b.Property<decimal?>("AreaTotal")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -342,6 +349,15 @@ namespace ImobiManager.Api.Data.Migrations
 
                     b.Property<int>("ProprietarioId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("PublicarOlx")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PublicarSite")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PublicarZapVivaReal")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Quartos")
                         .HasColumnType("integer");
@@ -421,6 +437,87 @@ namespace ImobiManager.Api.Data.Migrations
                     b.HasIndex("ImovelId");
 
                     b.ToTable("imovel_fotos", (string)null);
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.Lead", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CorretorResponsavelId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("ImovelId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Mensagem")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("Origem")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Telefone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImovelId");
+
+                    b.HasIndex("Status", "CriadoEm");
+
+                    b.ToTable("leads", (string)null);
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.LeadInteracao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LeadId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UsuarioNome")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeadId");
+
+                    b.ToTable("lead_interacoes", (string)null);
                 });
 
             modelBuilder.Entity("ImobiManager.Api.Domain.Mensalidade", b =>
@@ -736,6 +833,27 @@ namespace ImobiManager.Api.Data.Migrations
                     b.Navigation("Imovel");
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.Lead", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Imovel", "Imovel")
+                        .WithMany()
+                        .HasForeignKey("ImovelId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Imovel");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.LeadInteracao", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Lead", "Lead")
+                        .WithMany("Interacoes")
+                        .HasForeignKey("LeadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Lead");
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Mensalidade", b =>
                 {
                     b.HasOne("ImobiManager.Api.Domain.Contrato", "Contrato")
@@ -777,6 +895,11 @@ namespace ImobiManager.Api.Data.Migrations
                     b.Navigation("Contratos");
 
                     b.Navigation("Fotos");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.Lead", b =>
+                {
+                    b.Navigation("Interacoes");
                 });
 
             modelBuilder.Entity("ImobiManager.Api.Domain.Pessoa", b =>

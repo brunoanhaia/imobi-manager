@@ -30,6 +30,7 @@ public record DashboardDto(
     int ImoveisDisponiveis,
     int ImoveisLocados,
     int ContratosAtivos,
+    int LeadsNovos,
     decimal ReceitaMensalPrevista,
     int MensalidadesAVencer,
     decimal ValorAVencer,

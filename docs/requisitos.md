@@ -134,19 +134,23 @@ Matriz RBAC (rota → perfis permitidos):
 | RNF-TEST-01 | Suíte automatizada: regras unitárias + fluxos E2E com PostgreSQL efêmero por classe; CI roda tudo a cada push | `dotnet test` verde (57 testes); CI em `.github/workflows/ci.yml` | ✅ |
 | RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | ✅ |
 
-## Fase 2 — já contratada (resumo)
+## Fase 2 — implementada e validada (03/12/2026)
 
-- **RF-PORT-01** 🔜 Feed XML padrão Zap (Zap + VivaReal) e feed OLX, via adaptadores isolados; imóvel Locado sai automaticamente do feed.
-- **RF-APIPUB-01** 🔜 API pública v1 por token (busca, ficha, POST lead) com rate limit e cache; site **nunca** acessa o banco interno (D6).
-- **RF-LEAD-01** 🔜 Pipeline de leads: origem (site/portal), corretor responsável, status, histórico, conversão em inquilino no contrato.
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-PORT-01 | Feed XML padrão **VRSync** (Grupo OLX) com adaptadores isolados por portal: `/api/publica/v1/feeds/zap` (Zap+VivaReal) e `/feeds/olx`; flags independentes por imóvel | Imóvel Locado sai automaticamente do feed; sem token → 401; portal inválido → 400 | ✅ |
+| RF-PORT-02 | Anúncio por imóvel: título e texto próprios (fallback para a descrição) + fotos com URL pública autenticada por token | Feed contém ListingID, valores, localização e fotos | ✅ |
+| RF-APIPUB-01 | API pública v1 por token (`ApiPublica:Token`, header `X-Api-Token` ou query), rate limit 60/min, cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas); imóvel não publicado → 404; fail-fast em produção com token default | ✅ |
+| RF-LEAD-01 | Pipeline de leads: origem rastreável (site/zap/vivaReal/olx/manual), corretor responsável (validado Admin/Corretor), status (novo→em atendimento→visita→convertido/perdido), histórico de interações auditável | Interação move "novo"→"em atendimento"; mudanças registradas no histórico; dashboard conta leads novos | ✅ |
 
 ## Fase 3 — já contratada (resumo)
 
 - **RF-SITE-01** 🔜 Site público Next.js (SSR/ISR) consumindo a API pública; webhook de revalidação entre sistemas; formulário de interesse → lead.
 
-## Backlog inspirado em sistemas de mercado (a validar com o cliente)
+## Backlog inspirado em sistemas de mercado — **validado pelo cliente (03/12/2026)**
 
-> Pesquisa de comparativos públicos (Kenlo, Jetimob, Imoview, Vista, Alugo, ProsperImob e similares), priorizada por valor/esforço:
+> Pesquisa de comparativos públicos (Kenlo, Jetimob, Imoview, Vista, Alugo, ProsperImob e similares).
+> Sequência acordada para implementação **após a Fase 2**: B3 → B6 → B4 → B2 → B5 → B7 → B1 → B8.
 
 | # | Feature | Origem de mercado | Prioridade sugerida |
 |---|---------|-------------------|---------------------|

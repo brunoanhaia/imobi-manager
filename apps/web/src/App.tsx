@@ -13,6 +13,7 @@ import ContratoDetail from './pages/contratos/ContratoDetail';
 import FinanceiroList from './pages/financeiro/FinanceiroList';
 import ClausulaList from './pages/clausulas/ClausulaList';
 import UsuarioList from './pages/usuarios/UsuarioList';
+import LeadList from './pages/leads/LeadList';
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const { usuario } = useAuth();
@@ -23,6 +24,12 @@ function RequireAuth({ children }: { children: React.ReactElement }) {
 function RequireAdmin({ children }: { children: React.ReactElement }) {
   const { hasRole } = useAuth();
   if (!hasRole('Admin')) return <Navigate to="/" replace />;
+  return children;
+}
+
+function RequireCorretagem({ children }: { children: React.ReactElement }) {
+  const { hasRole } = useAuth();
+  if (!hasRole('Admin', 'Corretor')) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -46,6 +53,14 @@ export default function App() {
         <Route path="contratos/novo" element={<ContratoWizard />} />
         <Route path="contratos/:id" element={<ContratoDetail />} />
         <Route path="financeiro" element={<FinanceiroList />} />
+        <Route
+          path="leads"
+          element={
+            <RequireCorretagem>
+              <LeadList />
+            </RequireCorretagem>
+          }
+        />
         <Route
           path="clausulas"
           element={

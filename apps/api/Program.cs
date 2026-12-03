@@ -6,7 +6,9 @@ using Hangfire;
 using Hangfire.PostgreSql;
 using ImobiManager.Api.Auth;
 using ImobiManager.Api.Common;
+using ImobiManager.Api.Controllers.PublicApi;
 using ImobiManager.Api.Data;
+using ImobiManager.Api.Feeds;
 using ImobiManager.Api.Jobs;
 using ImobiManager.Api.Pdf;
 using ImobiManager.Api.Services;
@@ -23,6 +25,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ============================================================ segurança: fail-fast (RNF-SEG-01)
 const string devSecret = "dev-apenas-local-nao-use-em-producao-imobi-manager-2026";
+const string devPublicToken = "dev-token-imobi";
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
@@ -38,6 +41,11 @@ var cs = builder.Configuration.GetConnectionString("Database")
 if (builder.Environment.IsProduction() && cs.Contains("imobi123", StringComparison.Ordinal))
     throw new InvalidOperationException(
         "ConnectionStrings:Database usa senha padrão. Defina um valor próprio em produção.");
+
+var publicaToken = builder.Configuration["ApiPublica:Token"] ?? string.Empty;
+if (builder.Environment.IsProduction() && (string.IsNullOrWhiteSpace(publicaToken) || publicaToken == devPublicToken))
+    throw new InvalidOperationException(
+        "ApiPublica:Token inválido: defina ApiPublica__Token próprio antes de rodar em produção.");
 
 // ============================================================ persistência
 builder.Services.AddDbContext<AppDbContext>(o =>
@@ -104,6 +112,14 @@ builder.Services.AddRateLimiter(o =>
             {
                 PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
             }));
+    // API pública (RF-APIPUB-01): crawlers dos portais e o site.
+    o.AddPolicy("publica", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+            }));
 });
 
 // ============================================================ uploads (RNF-SEG-03)
@@ -120,8 +136,17 @@ builder.Services.AddSingleton<IFileStorage>(_ =>
 
 // ============================================================ serviços
 builder.Services.Configure<EmpresaOptions>(builder.Configuration.GetSection("Empresa"));
+builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("ApiPublica"));
+builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<ContratoPdfGenerator>();
 builder.Services.AddScoped<ReciboPdfGenerator>();
+builder.Services.AddScoped<ZapFeedAdapter>();
+builder.Services.AddScoped<OlxFeedAdapter>();
+builder.Services.AddScoped<FeedService>();
+builder.Services.AddScoped<PublicaService>();
+builder.Services.AddScoped<LeadService>();
+builder.Services.AddScoped<PublicaTokenFilter>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<PessoaService>();

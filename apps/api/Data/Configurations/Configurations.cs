@@ -75,6 +75,8 @@ public class ImovelConfiguration : IEntityTypeConfiguration<Imovel>
         b.Property(x => x.AreaTotal).HasPrecision(10, 2);
         b.Property(x => x.Descricao);
         b.Property(x => x.ObservacoesInternas);
+        b.Property(x => x.AnuncioTitulo).HasMaxLength(150);
+        b.Property(x => x.AnuncioDescricao);
 
         b.HasOne(x => x.Proprietario).WithMany()
             .HasForeignKey(x => x.ProprietarioId).OnDelete(DeleteBehavior.Restrict);
@@ -213,5 +215,38 @@ public class MensalidadeConfiguration : IEntityTypeConfiguration<Mensalidade>
         b.Property(x => x.Observacao).HasMaxLength(500);
         b.HasIndex(x => new { x.ContratoId, x.Competencia }).IsUnique();
         b.HasIndex(x => new { x.Status, x.Vencimento });
+    }
+}
+
+public class LeadConfiguration : IEntityTypeConfiguration<Lead>
+{
+    public void Configure(EntityTypeBuilder<Lead> b)
+    {
+        b.ToTable("leads");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Nome).HasMaxLength(150).IsRequired();
+        b.Property(x => x.Email).HasMaxLength(200);
+        b.Property(x => x.Telefone).HasMaxLength(30);
+        b.Property(x => x.Mensagem);
+        b.Property(x => x.Origem).HasConversion<int>();
+        b.Property(x => x.Status).HasConversion<int>();
+        b.HasIndex(x => new { x.Status, x.CriadoEm });
+
+        b.HasOne(x => x.Imovel).WithMany()
+            .HasForeignKey(x => x.ImovelId).OnDelete(DeleteBehavior.SetNull);
+
+        b.HasMany(x => x.Interacoes).WithOne(i => i.Lead!)
+            .HasForeignKey(i => i.LeadId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class LeadInteracaoConfiguration : IEntityTypeConfiguration<LeadInteracao>
+{
+    public void Configure(EntityTypeBuilder<LeadInteracao> b)
+    {
+        b.ToTable("lead_interacoes");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.UsuarioNome).HasMaxLength(150).IsRequired();
+        b.Property(x => x.Texto).IsRequired();
     }
 }

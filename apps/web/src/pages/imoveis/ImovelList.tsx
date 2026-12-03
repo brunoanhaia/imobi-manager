@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -176,7 +176,30 @@ export default function ImovelList() {
           </Row>
           <Form.Item name="descricao" label="Descrição"><Input.TextArea rows={3} /></Form.Item>
           <Form.Item name="observacoesInternas" label="Observações internas"><Input.TextArea rows={2} /></Form.Item>
-          <Space>
+          <Typography.Text type="secondary">Anúncio e publicação</Typography.Text>
+          <Form.Item name="anuncioTitulo" label="Título do anúncio" extra="Usado nos portais e no site. Se vazio, usa um título automático.">
+            <Input maxLength={150} placeholder="Ex.: Apartamento reformado com varanda gourmet" />
+          </Form.Item>
+          <Form.Item name="anuncioDescricao" label="Texto do anúncio" extra="Se vazio, reaproveita a descrição do imóvel.">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item style={{ marginBottom: 0 }}>
+            <Space size="large">
+              <Form.Item name="publicarZapVivaReal" valuePropName="checked" initialValue={false} noStyle>
+                <Checkbox>Zap / VivaReal</Checkbox>
+              </Form.Item>
+              <Form.Item name="publicarOlx" valuePropName="checked" initialValue={false} noStyle>
+                <Checkbox>OLX</Checkbox>
+              </Form.Item>
+              <Form.Item name="publicarSite" valuePropName="checked" initialValue={false} noStyle>
+                <Checkbox>Site (API pública)</Checkbox>
+              </Form.Item>
+            </Space>
+          </Form.Item>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Imóvel locado sai automaticamente dos feeds e da API pública (RF-PORT-01).
+          </Typography.Text>
+          <Space style={{ marginTop: 16 }}>
             <Button type="primary" htmlType="submit" loading={salvar.isPending}>Salvar</Button>
             <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
           </Space>

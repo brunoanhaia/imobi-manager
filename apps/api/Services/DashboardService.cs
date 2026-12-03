@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ImobiManager.Api.Services;
 
 /// <summary>Indicadores da tela inicial (RF-DASH-01..03).</summary>
-public class DashboardService(AppDbContext db, DocumentoService documentoService)
+public class DashboardService(AppDbContext db, DocumentoService documentoService, LeadService leads)
 {
     public async Task<DashboardDto> MontarAsync()
     {
@@ -107,6 +107,7 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
             imoveisDisponiveis,
             imoveisLocados,
             contratosAtivos,
+            await leads.ContarNovosAsync(),
             receitaPrevista,
             aVencer.Count,
             aVencer.Sum(m => m.ValorTotal),
