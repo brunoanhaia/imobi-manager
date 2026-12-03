@@ -21,6 +21,9 @@ public static class Formato
     public static string DataExtenso(DateOnly data)
         => $"{data.Day} de {Meses[data.Month - 1]} de {data.Year}";
 
+    /// <summary>Nome do mês em português (1 = janeiro).</summary>
+    public static string NomeMes(int mes) => Meses[mes - 1];
+
     /// <summary>1..12 por extenso, para textos de contrato.</summary>
     public static string NumeroExtenso(int n) => n switch
     {

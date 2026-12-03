@@ -80,9 +80,9 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
             .Select(c => new
             {
                 c.Id,
-                c.Numero,
+                ContratoNumero = c.Numero,
                 Logradouro = c.Imovel!.Logradouro,
-                Numero = c.Imovel.Numero,
+                EnderecoNumero = c.Imovel.Numero,
                 c.DataFim,
                 Locatario = c.Partes.Where(p => p.Papel == PartePapel.Locatario)
                     .Select(p => p.Pessoa!.Nome).FirstOrDefault(),
@@ -93,8 +93,8 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
         var contratosAExpirar = contratosExpirandoRaw
             .Select(c => new ContratoExpirandoDto(
                 c.Id,
-                c.Numero,
-                $"{c.Logradouro}, {c.Numero}",
+                c.ContratoNumero,
+                $"{c.Logradouro}, {c.EnderecoNumero}",
                 c.Locatario ?? "—",
                 c.DataFim,
                 c.DataFim.DayNumber - hoje.DayNumber,

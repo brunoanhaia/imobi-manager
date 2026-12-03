@@ -128,17 +128,36 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     public async Task<DocumentoDto> ObterAsync(int documentoId)
     {
         var d = await db.Documentos.AsNoTracking()
-            .Include(x => x.Acessos)
             .FirstOrDefaultAsync(x => x.Id == documentoId)
             ?? throw new NotFoundException("Documento não encontrado.");
+        return (await MapearAsync(new List<Documento> { d }))[0];
+    }
 
-        var analisadoPor = d.AnalisadoPorId.HasValue
-            ? (await db.Usuarios.FindAsync(d.AnalisadoPorId))?.Nome
-            : null;
+    /// <summary>Histórico completo de documentos da pessoa (substituições e re-análises).</summary>
+    public async Task<IReadOnlyList<DocumentoDto>> ListarPorPessoaAsync(int pessoaId)
+    {
+        if (!await db.Pessoas.AnyAsync(p => p.Id == pessoaId))
+            throw new NotFoundException("Pessoa não encontrada.");
+        var docs = await db.Documentos.AsNoTracking()
+            .Where(d => d.PessoaId == pessoaId)
+            .OrderByDescending(d => d.EnviadoEm)
+            .ToListAsync();
+        return await MapearAsync(docs);
+    }
 
-        return new DocumentoDto(
+    private async Task<IReadOnlyList<DocumentoDto>> MapearAsync(List<Documento> docs)
+    {
+        var analisadoresIds = docs.Where(d => d.AnalisadoPorId.HasValue)
+            .Select(d => d.AnalisadoPorId!.Value).Distinct().ToList();
+        var nomes = analisadoresIds.Count == 0
+            ? new Dictionary<int, string?>()
+            : await db.Usuarios.Where(u => analisadoresIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => (string?)u.Nome);
+
+        return docs.Select(d => new DocumentoDto(
             d.Id, d.PessoaId, d.Tipo, d.NomeArquivoOriginal, d.ContentType, d.TamanhoBytes,
-            d.Status, d.ObservacaoAnalise, d.Validade, d.EnviadoEm, d.AnalisadoEm, analisadoPor);
+            d.Status, d.ObservacaoAnalise, d.Validade, d.EnviadoEm, d.AnalisadoEm,
+            d.AnalisadoPorId.HasValue && nomes.TryGetValue(d.AnalisadoPorId.Value, out var nome) ? nome : null)).ToList();
     }
 
     public async Task<DocumentoDto> AnalisarAsync(int documentoId, AnaliseDocumentoDto dto)
