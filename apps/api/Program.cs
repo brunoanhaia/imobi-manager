@@ -139,7 +139,12 @@ builder.Services.AddHangfire(cfg => cfg
     .UseRecommendedSerializerSettings()
     .UseSimpleAssemblyNameTypeSerializer()
     .UsePostgreSqlStorage(o => o.UseNpgsqlConnection(cs)));
-builder.Services.AddHangfireServer();
+
+// Ambiente "Testing" (integração) não sobe o servidor de jobs: seed + requests são síncronos.
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHangfireServer();
+}
 
 var app = builder.Build();
 
@@ -166,18 +171,25 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
 // Banco: cria/migra/semeia ANTES dos jobs recorrentes (jobs escrevem no banco)
 await DbInitializer.InitializeAsync(app.Services);
 
-using (var scope = app.Services.CreateScope())
+// Jobs diários: atrasadas às 06:00 e encerramento de expirados às 06:15.
+if (!app.Environment.IsEnvironment("Testing"))
 {
-    RecurringJob.AddOrUpdate<HangfireJobs>(
-        "mensalidades-marcar-atrasadas",
-        j => j.MarcarMensalidadesAtrasadasAsync(),
-        Cron.Daily(6, 0));
+    using (var scope = app.Services.CreateScope())
+    {
+        RecurringJob.AddOrUpdate<HangfireJobs>(
+            "mensalidades-marcar-atrasadas",
+            j => j.MarcarMensalidadesAtrasadasAsync(),
+            Cron.Daily(6, 0));
 
-    RecurringJob.AddOrUpdate<HangfireJobs>(
-        "contratos-encerrar-expirados",
-        j => j.EncerrarContratosExpiradosAsync(),
-        Cron.Daily(6, 15));
+        RecurringJob.AddOrUpdate<HangfireJobs>(
+            "contratos-encerrar-expirados",
+            j => j.EncerrarContratosExpiradosAsync(),
+            Cron.Daily(6, 15));
+    }
 }
 
 app.MapControllers();
 app.Run();
+
+/// <summary>Parcial exposta para WebApplicationFactory nos testes de integração.</summary>
+public partial class Program { }

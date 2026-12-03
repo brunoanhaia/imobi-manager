@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  api:
+    name: API (.NET 10) — build + testes
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Base para os bancos efêmeros de integração (a fixture cria um por classe).
+      TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build (Release)
+        run: dotnet build apps/api/ImobiManager.Api.slnx --configuration Release
+
+      - name: Testes unitários + integração
+        run: dotnet test apps/api/ImobiManager.Api.slnx --configuration Release --no-build
+
+  web:
+    name: Painel (React + TypeScript) — typecheck + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Dependências
+        run: npm ci
+        working-directory: apps/web
+
+      - name: Build (tsc --noEmit + vite build)
+        run: npm run build
+        working-directory: apps/web
