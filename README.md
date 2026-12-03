@@ -1,5 +1,7 @@
 # Imobi Manager
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-1d4ed8.svg)](LICENSE)
+
 Sistema interno de gestão imobiliária para **locação**: cadastro de pessoas e imóveis, análise cadastral com bloqueio documental, contratos com PDF (Lei 8.245/91), mensalidades com baixa/estorno/recibo e repasse ao proprietário.
 
 > **Escopo**: este é o **sistema interno** (Fase 1 do plano). O site público é um sistema distinto que consumirá a API pública versionada (Fases 2/3 — ver `docs/requisitos.md`).
