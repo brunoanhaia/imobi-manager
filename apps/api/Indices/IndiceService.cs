@@ -1,22 +1,28 @@
 using System.Text.Json;
 using ImobiManager.Api.Common;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Indices;
 
 /// <summary>Índices de reajuste — fontes públicas.</summary>
 public class IndiceOptions
 {
-    /// <summary>API pública de séries do IBGE (IPCA — série 433, variação mensal).</summary>
-    public string IbgeUrl { get; set; } = "https://servicodados.ibge.org.br/api/beta/agregados/1737/series/433?last=12";
+    /// <summary>
+    /// API v3 de agregados do IBGE: tabela 1737 (IPCA), variável 433 (variação mensal),
+    /// últimos 12 períodos, Brasil.
+    /// </summary>
+    public string IbgeUrl { get; set; } =
+        "https://servicodados.ibge.org.br/api/v3/agregados/1737/periodos/-12/variaveis/433?localidades=N1[1]";
 }
 
 public record IndiceDto(decimal Percentual, string Referencia, string Fonte);
 
 /// <summary>
 /// B7 — Índices automáticos para reajuste anual.
-/// IPCA: acumulado dos últimos 12 meses via API pública do IBGE (cache 6h).
+/// IPCA: acumulado composto dos últimos 12 meses via API pública do IBGE (cache 6h).
 /// IGP-M: a FGV não publica API aberta — o percentual é lançado manualmente.
+/// Falha de rede/formato → 503 com instruções (o reajuste manual já existe).
 /// </summary>
 public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot<IndiceOptions> opts)
 {
@@ -33,7 +39,11 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var json = await http.GetStringAsync(opts.Value.IbgeUrl, cts.Token);
-                variacoes = ParsearIbge(json);
+                variacoes = ParsearIbgeV3(json);
+            }
+            catch (AppException)
+            {
+                throw;
             }
             catch (Exception)
             {
@@ -51,7 +61,7 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
             return new IndiceDto(
                 acumulado,
                 $"IPCA acumulado 12 meses até {Formato.NomeMes(ultima.Month)}/{ultima.Year:0000}",
-                "IBGE — API de séries (série 433, composição de 12 variações mensais)");
+                "IBGE — API v3 de agregados (tabela 1737, série 433)");
         }))!;
     }
 
@@ -63,49 +73,43 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
         {
             fator *= 1 + v / 100m;
         }
-        var acumulado = (fator - 1) * 100m;
-        return Math.Round(acumulado, 2, MidpointRounding.AwayFromZero);
+        return Math.Round((fator - 1) * 100m, 2, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>Parse da resposta da API de séries do IBGE (JSON de amostra coberto por teste).</summary>
-    internal static List<(DateOnly Referencia, decimal Variacao)> ParsearIbge(string json)
+    /// <summary>
+    /// Parse da resposta da API v3 do IBGE:
+    /// [{ "id": "433", "periodos": [ { "periodo": { "id": "202611" }, "resultados": [ { "serie": { "202611": "0.24" } } ] } ] }]
+    /// Amostra coberta por teste unitário; ajustes de formato ficam isolados aqui.
+    /// </summary>
+    internal static List<(DateOnly Referencia, decimal Variacao)> ParsearIbgeV3(string json)
     {
         var retorno = new List<(DateOnly, decimal)>();
 
         using var doc = JsonDocument.Parse(json);
-        foreach (var serie in doc.RootElement.EnumerateArray())
+        foreach (var variavel in doc.RootElement.EnumerateArray())
         {
-            if (!serie.TryGetProperty("resultados", out var resultados)) continue;
+            if (!variavel.TryGetProperty("periodos", out var periodos)) continue;
 
-            foreach (var resultado in resultados.EnumerateArray())
+            foreach (var item in periodos.EnumerateArray())
             {
-                var periodos = new List<string>();
-                if (resultado.TryGetProperty("periodos", out var p))
-                {
-                    foreach (var prop in p.EnumerateObject())
-                        periodos.Add(prop.Name);
-                }
+                if (!item.TryGetProperty("periodo", out var periodo)) continue;
+                if (!periodo.TryGetProperty("id", out var idProp)) continue;
+                var chave = idProp.GetString();
+                if (string.IsNullOrEmpty(chave) || chave.Length != 6) continue;
+                if (!DateOnly.TryParseExact(chave, "yyyyMM", out var referencia)) continue;
 
-                var valores = new List<string>();
-                if (resultado.TryGetProperty("series", out var s))
+                if (!item.TryGetProperty("resultados", out var resultados)) continue;
+                foreach (var resultado in resultados.EnumerateArray())
                 {
-                    var primeira = s.EnumerateArray().FirstOrDefault();
-                    if (primeira.ValueKind == JsonValueKind.Object &&
-                        primeira.TryGetProperty("serie", out var serieValores))
-                    {
-                        foreach (var prop in serieValores.EnumerateObject())
-                            valores.Add(prop.Value.GetString() ?? string.Empty);
-                    }
-                }
+                    if (!resultado.TryGetProperty("serie", out var serie)) continue;
+                    if (!serie.TryGetProperty(chave, out var valorProp)) continue;
 
-                // A mesma resposta pode repetir o período por localidade — deduplica.
-                for (var i = 0; i < periodos.Count && i < valores.Count; i++)
-                {
-                    var chave = periodos[i];
-                    if (!DateOnly.TryParseExact(chave, "yyyyMM", out var referencia)) continue;
-                    if (!decimal.TryParse(valores[i], out var variacao)) continue;
-                    if (retorno.Any(r => r.Item1 == referencia)) continue;
-                    retorno.Add((referencia, variacao));
+                    var texto = valorProp.GetString();
+                    if (string.IsNullOrEmpty(texto) || texto == "..." || texto == "-") continue;
+                    if (!decimal.TryParse(texto, out var variacao)) continue;
+
+                    if (!retorno.Any(r => r.Item1 == referencia))
+                        retorno.Add((referencia, variacao));
                 }
             }
         }

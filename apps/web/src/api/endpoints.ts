@@ -155,3 +155,15 @@ export const UsuariosApi = {
     api.put<Usuario>(`/usuarios/${id}`, data).then((r) => r.data),
   trocarSenha: (id: number, novaSenha: string) => api.put(`/usuarios/${id}/senha`, { novaSenha }).then((r) => r.data),
 };
+
+// ---------------------------------------------------------------- B7: índices de reajuste
+
+export interface IndiceDto {
+  percentual: number;
+  referencia: string;
+  fonte: string;
+}
+
+export const IndicesApi = {
+  ipca: () => api.get<IndiceDto>('/indices/ipca').then((r) => r.data),
+};

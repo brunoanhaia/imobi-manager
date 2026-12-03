@@ -7,7 +7,7 @@ import { DownloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { ContratosApi, MensalidadesApi } from '../../api/endpoints';
+import { ContratosApi, IndicesApi, MensalidadesApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Contrato, MensalidadeStatus } from '../../api/types';
 import {
@@ -299,7 +299,23 @@ function RenovarModal({
 function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v: { competencia: string; percentual: number }) => void }) {
   const [aberto, setAberto] = useState(false);
   const [form] = Form.useForm();
+  const { message } = AntApp.useApp();
   const limite = dayjs(dataFim);
+  const [sugerindo, setSugerindo] = useState(false);
+  const [fonteIndice, setFonteIndice] = useState<string | null>(null);
+
+  const sugerirIpca = async () => {
+    setSugerindo(true);
+    try {
+      const indice = await IndicesApi.ipca();
+      form.setFieldValue('percentual', indice.percentual);
+      setFonteIndice(`${indice.referencia} — ${indice.fonte}`);
+    } catch (e) {
+      message.warning(apiError(e).title);
+    } finally {
+      setSugerindo(false);
+    }
+  };
 
   return (
     <>
@@ -324,9 +340,17 @@ function ReajustarModal({ dataFim, onConfirm }: { dataFim: string; onConfirm: (v
           >
             <DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} disabledDate={(d) => d.isAfter(limite, 'month')} />
           </Form.Item>
-          <Form.Item name="percentual" label="Percentual (%)" rules={[{ required: true, message: 'Obrigatório' }]}>
+          <Form.Item
+            name="percentual"
+            label="Percentual (%)"
+            rules={[{ required: true, message: 'Obrigatório' }]}
+            extra={fonteIndice ?? undefined}
+          >
             <InputNumber min={0.01} max={50} precision={2} addonAfter="%" style={{ width: '100%' }} />
           </Form.Item>
+          <Button type="link" style={{ paddingLeft: 0 }} loading={sugerindo} onClick={sugerirIpca}>
+            Sugerir IPCA acumulado de 12 meses (IBGE)
+          </Button>
           <Typography.Text type="secondary">
             Atualiza o aluguel do contrato e todas as mensalidades pendentes a partir da competência escolhida.
           </Typography.Text>
