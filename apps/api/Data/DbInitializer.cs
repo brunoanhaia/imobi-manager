@@ -105,7 +105,7 @@ public static class DbInitializer
         };
         var proprietario2 = new Pessoa
         {
-            Nome = "Construtora Horizonte Ltda", TipoPessoa = TipoPessoa.Juridica, CpfCnpj = "22255588846",
+            Nome = "Construtora Horizonte Ltda", TipoPessoa = TipoPessoa.Juridica, CpfCnpj = "11222333000181",
             Email = "contato@horizonteconstrutora.com.br", Telefone = "(11) 3333-0002",
             EnderecoLogradouro = "Av. Brigadeiro Faria Lima", EnderecoNumero = "1500", EnderecoBairro = "Jardim Paulistano",
             EnderecoCidade = "São Paulo", EnderecoUf = "SP", EnderecoCep = "01452-002",
