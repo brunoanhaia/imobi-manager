@@ -105,5 +105,6 @@ Site responsivo mobile-first (RF-MOB-SITE) e painel operável em campo (RF-MOB-P
 ## Convenções do repositório
 
 - **Conventional Commits** atômicos (`feat(api):`, `fix(web):`, `docs:`), histórico como auditoria.
+- **Segredos só em ambiente**: `.env` (ignorado) + `.env.example` sem valores; `./scripts/check-secrets.sh` roda no CI e bloqueia `.env` versionado, chaves preenchidas em `appsettings` e valores já vazados.
 - Monorepo simples: `apps/api` (.sln único) + `apps/web`; `site/` (Next.js) entrará na Fase 3.
 - Pacotes pinados; migrations versionadas no repositório; seed idempotente.

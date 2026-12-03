@@ -28,6 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verificação de segredos versionados
+        run: ./scripts/check-secrets.sh
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
