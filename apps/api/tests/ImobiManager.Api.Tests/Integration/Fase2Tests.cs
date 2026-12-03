@@ -311,4 +311,29 @@ public class Fase2Tests : IClassFixture<ApiFixture>
 
         Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
     }
+
+    // ------------------------------------------------------------------ B7: índices
+
+    [Fact]
+    public async Task IndiceIpca_OuDadosOuDegradacaoComInstrucao()
+    {
+        var admin = await _api.ClienteAdminAsync();
+
+        var resposta = await admin.GetAsync("/api/indices/ipca");
+
+        // Sem rede: 503 com instrução manual. Com rede: 200 com percentual.
+        Assert.True(
+            resposta.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable,
+            $"status inesperado: {resposta.StatusCode}");
+    }
+
+    [Fact]
+    public async Task IndiceIgpm_SemConsultaAutomatica_Retorna501()
+    {
+        var admin = await _api.ClienteAdminAsync();
+
+        var resposta = await admin.GetAsync("/api/indices/igpm");
+
+        Assert.Equal(HttpStatusCode.NotImplemented, resposta.StatusCode);
+    }
 }

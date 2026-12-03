@@ -9,6 +9,7 @@ using ImobiManager.Api.Common;
 using ImobiManager.Api.Controllers.PublicApi;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Feeds;
+using ImobiManager.Api.Indices;
 using ImobiManager.Api.Jobs;
 using ImobiManager.Api.Notificacoes;
 using ImobiManager.Api.Pdf;
@@ -142,6 +143,8 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp")
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<NotificacaoService>();
+builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
+builder.Services.AddHttpClient<IndiceService>();
 builder.Services.AddScoped<ContratoPdfGenerator>();
 builder.Services.AddScoped<ReciboPdfGenerator>();
 builder.Services.AddScoped<ZapFeedAdapter>();
