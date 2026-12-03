@@ -20,6 +20,12 @@ dotnet run                              # http://localhost:5080 — docs interat
 cd apps/web
 npm install
 npm run dev                            # http://localhost:5173 (proxy /api → 5080)
+
+# 4. Site público (Fase 3 — sistema distinto)
+cd ../site
+npm install
+echo 'NEXT_PUBLIC_API_URL=http://localhost:5080' > .env.local
+npm run dev                            # http://localhost:5175 (ou npm run build && npm start → :3000)
 ```
 
 ### Credenciais do seed (troque em produção!)

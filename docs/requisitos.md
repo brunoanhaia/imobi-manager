@@ -143,9 +143,13 @@ Matriz RBAC (rota → perfis permitidos):
 | RF-APIPUB-01 | API pública v1 por token (`ApiPublica:Token`, header `X-Api-Token` ou query), rate limit 60/min, cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas); imóvel não publicado → 404; fail-fast em produção com token default | ✅ |
 | RF-LEAD-01 | Pipeline de leads: origem rastreável (site/zap/vivaReal/olx/manual), corretor responsável (validado Admin/Corretor), status (novo→em atendimento→visita→convertido/perdido), histórico de interações auditável | Interação move "novo"→"em atendimento"; mudanças registradas no histórico; dashboard conta leads novos | ✅ |
 
-## Fase 3 — já contratada (resumo)
+## Fase 3 — implementada e validada (03/12/2026)
 
-- **RF-SITE-01** 🔜 Site público Next.js (SSR/ISR) consumindo a API pública; webhook de revalidação entre sistemas; formulário de interesse → lead.
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-SITE-01 | Site público **Next.js 15** (App Router) consumindo exclusivamente a API pública v1 (D6): home com destaques, busca com filtros (form nativo, sem JS obrigatório), ficha com galeria/resumo/formulário, SEO com metadata dinâmica e ISR de 60s; degrada sem erro quando a API está fora | Ficha serve título/preço reais; sem token a API responde 401; imóvel não publicado → 404 | ✅ |
+| RF-SITE-02 | Formulário de interesse → `POST /leads` com origem rastreável "site"; CORS da API libera a origem do site (config `Cors:Origens`) | Envio pelo navegador entrega o lead no pipeline interno do painel (validado E2E) | ✅ |
+| RF-SITE-03 | Fotos do site via endpoint público por token (crawlers dos portais usam as mesmas URLs dos feeds) | Ficha exibe galeria; feed VRSync referencia as mesmas URLs | ✅ |
 
 ## Backlog inspirado em sistemas de mercado — **validado pelo cliente (03/12/2026)**
 
