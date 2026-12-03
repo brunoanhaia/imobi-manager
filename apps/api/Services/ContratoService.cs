@@ -173,6 +173,23 @@ public class ContratoService(
         return await ObterAsync(contrato.Id);
     }
 
+    /// <summary>
+    /// RF-CONT-07: multa compensatória = aluguel × mínimo(meses vincendos, aluguéis de multa).
+    /// Encerramento natural (data efetiva ≥ fim) ou sem meses vincendos → 0.
+    /// </summary>
+    internal static decimal CalcularMultaRescisoria(Contrato contrato, DateOnly dataEfetiva)
+    {
+        if (dataEfetiva >= contrato.DataFim) return 0;
+
+        // Meses vincendos a partir da competência seguinte à data efetiva.
+        var competenciaEfetiva = new DateOnly(dataEfetiva.Year, dataEfetiva.Month, 1);
+        var ultimaCompetencia = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
+        var mesesVincendos = ((ultimaCompetencia.Year - competenciaEfetiva.Year) * 12)
+            + (ultimaCompetencia.Month - competenciaEfetiva.Month);
+        var alugueisMulta = Math.Min(Math.Max(mesesVincendos, 0), contrato.MultaRescisoriaAluguais);
+        return Math.Round(contrato.ValorAluguel * alugueisMulta, 2, MidpointRounding.AwayFromZero);
+    }
+
     // ------------------------------------------------------------------ ciclo de vida
 
     /// <summary>RF-CONT-07: encerramento (natural) ou rescisão (com multa limitada).</summary>
@@ -193,18 +210,7 @@ public class ContratoService(
             throw new ValidationException("A data efetiva não pode ser futura.");
 
         var rescisao = dto.DataEfetiva < contrato.DataFim;
-        decimal multa = 0;
-
-        if (rescisao)
-        {
-            // Meses vincendos a partir da competência seguinte à data efetiva.
-            var competenciaEfetiva = new DateOnly(dto.DataEfetiva.Year, dto.DataEfetiva.Month, 1);
-            var ultimaCompetencia = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
-            var mesesVincendos = ((ultimaCompetencia.Year - competenciaEfetiva.Year) * 12)
-                + (ultimaCompetencia.Month - competenciaEfetiva.Month);
-            var alugueisMulta = Math.Min(Math.Max(mesesVincendos, 0), contrato.MultaRescisoriaAluguais);
-            multa = Math.Round(contrato.ValorAluguel * alugueisMulta, 2, MidpointRounding.AwayFromZero);
-        }
+        var multa = CalcularMultaRescisoria(contrato, dto.DataEfetiva);
 
         var canceladas = 0;
         foreach (var m in contrato.Mensalidades)
@@ -454,7 +460,7 @@ public class ContratoService(
         var iptu = dto.ValorIptu ?? imovel.ValorIptu;
 
         Secao("DO OBJETO",
-            $"O presente contrato tem como OBJETO a locação do imóvel situado em " +
+            $"O presente contrato tem como OBJETO a locação do imóvel (código interno {imovel.Codigo}) situado em " +
             $"{imovel.Logradouro}, {imovel.Numero}" +
             (string.IsNullOrWhiteSpace(imovel.Complemento) ? "" : $", {imovel.Complemento}") +
             $", bairro {imovel.Bairro}, {imovel.Cidade}/{imovel.Uf}, CEP {imovel.Cep}" +
