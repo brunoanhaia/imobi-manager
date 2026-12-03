@@ -68,6 +68,7 @@ apps/
 - **`docs/requisitos.md`** — documento vivo: 57 requisitos RF/RNF com critérios de aceitação e status; toda mudança de comportamento atualiza o documento no mesmo commit.
 - **API interativa** — `http://localhost:5080/scalar/v1` (OpenAPI em `/openapi/v1.json`).
 - **Jobs** — dashboard `http://localhost:5080/hangfire` (login Admin): marcação diária de atrasadas às 06:00 e encerramento de contratos expirados às 06:15.
+- **Issues** — trabalho pendente e dívida técnica em [github.com/brunoanhaia/imobi-manager/issues](https://github.com/brunoanhaia/imobi-manager/issues), com referência cruzada aos IDs de requisito (mapa em `docs/requisitos.md`).
 
 ## Roadmap
 

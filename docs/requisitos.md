@@ -215,3 +215,21 @@ Matriz RBAC (rota → perfis permitidos):
 - **B8 (OCR)** — abstração e endpoint prontos (`POST /api/documentos/{id}/ocr`), com 501 honesto enquanto não houver provedor — nenhum dado é inventado; o fluxo manual segue sendo o oficial.
 
 \* ✅\* = agendamento verificado no dashboard do Hangfire; o disparo diário (06:00) ocorrerá em operação contínua.
+
+## Rastreio de issues no GitHub (criadas em 03/12/2026)
+
+Todo trabalho pendente vive como issue em [brunoanhaia/imobi-manager](https://github.com/brunoanhaia/imobi-manager/issues) — este documento continua sendo a fonte dos requisitos e a issue é o item acionável.
+
+| Issue | Título | Referência neste documento |
+|-------|--------|----------------------------|
+| [#2](https://github.com/brunoanhaia/imobi-manager/issues/2) | Mobile: site público responsivo (mobile-first) | RF-MOB-SITE-01..05, RNF-MOB-SITE-01 |
+| [#3](https://github.com/brunoanhaia/imobi-manager/issues/3) | Mobile: painel operável para corretores em campo | RF-MOB-PAINEL-01..06, RNF-MOB-PAINEL-01..02 |
+| [#4](https://github.com/brunoanhaia/imobi-manager/issues/4) | Decisões de produto mobile (paridade × campo, PWA, nativo) | D-MOB-01..04 |
+| [#5](https://github.com/brunoanhaia/imobi-manager/issues/5) | DIMOB: arquivo de declaração fiscal anual | B1 (bloqueado-externo) |
+| [#6](https://github.com/brunoanhaia/imobi-manager/issues/6) | Ativar gateway real de boletos/PIX | B2 (bloqueado-externo) |
+| [#7](https://github.com/brunoanhaia/imobi-manager/issues/7) | OCR de documentos para pré-preenchimento | B8 (bloqueado-externo) |
+| [#8](https://github.com/brunoanhaia/imobi-manager/issues/8) | Notificações WhatsApp | B4 (parte pendente) |
+| [#9](https://github.com/brunoanhaia/imobi-manager/issues/9) | Validar schema VRSync no onboarding dos portais | Fase 2 — feeds |
+| [#10](https://github.com/brunoanhaia/imobi-manager/issues/10) | Dívida técnica e melhorias de infraestrutura | Transversal (não bloqueia operação) |
+
+> Convenção: issues com label `bloqueado-externo` dependem de decisão/credencial de terceiros e não avançam sem o insumo listado no corpo da issue. Issues com label `mobile` aguardam as respostas de #4 antes de entrar em execução.
