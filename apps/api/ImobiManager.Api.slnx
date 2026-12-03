@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ImobiManager.Api.Tests/ImobiManager.Api.Tests.csproj" />
+  </Folder>
+  <Project Path="ImobiManager.Api.csproj" />
+</Solution>

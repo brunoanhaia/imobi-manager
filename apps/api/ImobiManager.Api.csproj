@@ -24,5 +24,13 @@
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Projeto de testes vive em tests/ — fora do compile desta API -->
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ImobiManager.Api.Tests" />
+  </ItemGroup>
 
 </Project>
