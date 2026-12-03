@@ -124,11 +124,12 @@ Matriz RBAC (rota → perfis permitidos):
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RNF-SEG-01 | JWT HS256 com secret ≥ 32 bytes; fail-fast em Production com secret/DB default | Startup quebra com mensagem clara | ✅ |
+| RNF-SEG-01 | JWT HS256 com secret ≥ 32 caracteres; fail-fast sem `Jwt__Secret`, `ApiPublica__Token` ou `ConnectionStrings__Database` (em Production, obrigatoriamente via ambiente) | Startup quebra com mensagem clara | ✅ |
 | RNF-SEG-02 | Rate limiting global + login reforçado | 429 conforme RF-AUT-04 | ✅ |
 | RNF-SEG-03 | Uploads: whitelist de extensão, tamanho, limites multipart explícitos, nome sanitizado em `Content-Disposition` | Header injection impossível | ✅ |
 | RNF-SEG-04 | Path traversal bloqueado no storage | `..` em chave → 400 | ✅ |
 | RNF-SEG-05 | CORS restrito a origens conhecidas | Sem `AllowAnyOrigin` | ✅ |
+| RNF-SEG-06 | **Nenhum segredo versionado**: senhas, tokens, chaves e credenciais apenas em variáveis de ambiente (`.env` ignorado; `.env.example` sem valores) | `git grep` não encontra segredos; startup sem `.env` falha com instrução; seed lê `Seed__*` | ✅ |
 | RNF-LGPD-01 | Dados sensíveis (RG/CPF/renda) com RBAC + trilha de auditoria de acesso | RF-DOC-06 | ✅ |
 | RNF-API-01 | Erros sempre em `ProblemDetails` (RFC 7807) com `errors` extensível | Frontend trata erros de um único formato | ✅ |
 | RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | ✅ |
@@ -143,7 +144,7 @@ Matriz RBAC (rota → perfis permitidos):
 |----|-----------|----------------------|--------|
 | RF-PORT-01 | Feed XML padrão **VRSync** (Grupo OLX) com adaptadores isolados por portal: `/api/publica/v1/feeds/zap` (Zap+VivaReal) e `/feeds/olx`; flags independentes por imóvel | Imóvel Locado sai automaticamente do feed; sem token → 401; portal inválido → 400 | ✅ |
 | RF-PORT-02 | Anúncio por imóvel: título e texto próprios (fallback para a descrição) + fotos com URL pública autenticada por token | Feed contém ListingID, valores, localização e fotos | ✅ |
-| RF-APIPUB-01 | API pública v1 por token (`ApiPublica:Token`, header `X-Api-Token` ou query), rate limit 60/min, cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas); imóvel não publicado → 404; fail-fast em produção com token default | ✅ |
+| RF-APIPUB-01 | API pública v1 por token (`ApiPublica__Token` via ambiente, header `X-Api-Token` ou query), rate limit 60/min, cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas); imóvel não publicado → 404; fail-fast sem token configurado | ✅ |
 | RF-LEAD-01 | Pipeline de leads: origem rastreável (site/zap/vivaReal/olx/manual), corretor responsável (validado Admin/Corretor), status (novo→em atendimento→visita→convertido/perdido), histórico de interações auditável | Interação move "novo"→"em atendimento"; mudanças registradas no histórico; dashboard conta leads novos | ✅ |
 
 ## Fase 3 — implementada e validada (03/12/2026)
