@@ -131,6 +131,7 @@ Matriz RBAC (rota → perfis permitidos):
 | RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | ✅ |
 | RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | ✅ |
 | RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | ✅ |
+| RNF-TEST-01 | Suíte automatizada: regras unitárias + fluxos E2E com PostgreSQL efêmero por classe; CI roda tudo a cada push | `dotnet test` verde (57 testes); CI em `.github/workflows/ci.yml` | ✅ |
 | RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | ✅ |
 
 ## Fase 2 — já contratada (resumo)
