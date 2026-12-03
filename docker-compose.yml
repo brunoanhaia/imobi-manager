@@ -1,0 +1,39 @@
+# Infra de desenvolvimento do sistema INTERNO (Fase 1 do plano).
+# O site público (Next.js) será um sistema distinto, integrado via API — Fase 3.
+services:
+  postgres:
+    image: postgres:19-alpine
+    container_name: imobi-postgres
+    environment:
+      POSTGRES_USER: imobi
+      POSTGRES_PASSWORD: ***REMOVED***
+      POSTGRES_DB: imobi_manager
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U imobi -d imobi_manager"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Storage de fotos/documentos. Em dev o backend usa por padrão armazenamento
+  # local em ./data/storage (funciona sem este serviço); para usar MinIO:
+  #   Storage__Provider=Minio
+  minio:
+    image: minio/minio:latest
+    container_name: imobi-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: imobi
+      MINIO_ROOT_PASSWORD: ***REMOVED***
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+volumes:
+  pgdata:
+  miniodata:
