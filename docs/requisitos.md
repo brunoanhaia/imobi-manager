@@ -1,0 +1,151 @@
+# Requisitos — Imobi Manager (sistema interno de gestão imobiliária)
+
+> **Documento vivo.** Cada requisito tem critério de aceitação verificável e status.
+> Regra de validação: toda implementação deve satisfazer o critério correspondente;
+> toda mudança de comportamento deve atualizar este documento no mesmo commit
+> (`feat: ... (atualiza docs/requisitos.md)`).
+
+**Status:** ✅ implementado · 🔨 em progresso · 🔜 planejado
+
+---
+
+## Decisões de arquitetura (resumo — detalhes em docs/arquitetura.md)
+
+| # | Decisão | Motivo |
+|---|---------|--------|
+| D1 | Backend **.NET 10** (ASP.NET Core + EF Core 10 + Hangfire + QuestPDF) | Correção do time: .NET 8 é EOL; cálculo financeiro com `decimal`; PDF nativo |
+| D2 | Frontend interno: **React + Vite + TS + Ant Design** | SPA autenticada não precisa de SSR |
+| D3 | **Uma imobiliária** (não SaaS multi-empresa) | Decisão de escopo inicial |
+| D4 | Contratos: **PDF no sistema** via QuestPDF | Sem custo externo; assinatura eletrônica fica para fase futura |
+| D5 | Documentos com **fluxo completo de análise cadastral** no MVP e **bloqueio** de contrato com pendência | Decisão explícita do cliente |
+| D6 | Site público e sistema interno são **sistemas distintos** | Site jamais acessa o banco interno; integração só via API pública versionada (Fase 2/3) |
+| D7 | Leads completos com pipeline (não só e-mail) | Decisão explícita do cliente |
+| D8 | Portais: feed XML **padrão Zap** (Zap+VivaReal) e **OLX** | Fase 2, via adaptadores isolados por portal |
+| D9 | Git + Conventional Commits + histórico atômico | Prática exigida pelo cliente |
+| D10 | Documentação obrigatória: README + docs/ (requisitos, arquitetura, API) | Exigência do cliente |
+
+---
+
+## Módulo 1 — Autenticação e usuários
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 400 genérico (não revela qual campo) | ✅ |
+| RF-AUT-02 | Senhas com BCrypt + mínimo 8 caracteres | Hash nunca persiste em texto puro; criação/alteração de senha <8 chars → 400 | ✅ |
+| RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | 🔨 |
+| RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | 🔨 |
+
+Matriz RBAC (rota → perfis permitidos):
+
+| Recurso | Admin | Corretor | Financeiro |
+|---------|:-----:|:--------:|:----------:|
+| Pessoas (CRUD + documentos) | ✅ | ✅ | leitura |
+| Imóveis (CRUD + fotos) | ✅ | ✅ | leitura |
+| Documentos (upload/análise/download) | ✅ | ✅ | ❌ |
+| Contratos (criar/encerrar/renovar/reajustar/PDF) | ✅ | ✅ | leitura |
+| Mensalidades (baixa/estorno/recibo) | ✅ | ❌ | ✅ |
+| Dashboard | ✅ | ✅ | ✅ |
+| Cláusulas (escrita) | ✅ | ❌ | ❌ |
+| Usuários | ✅ | ❌ | ❌ |
+| Hangfire dashboard | ✅ | ❌ | ❌ |
+
+## Módulo 2 — Pessoas
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-PESS-01 | CRUD PF/PJ com papéis acumuláveis (proprietário, locatário, fiador, corretor) | Uma pessoa pode ter N papéis simultâneos | ✅ |
+| RF-PESS-02 | CPF/CNPJ validados (dígitos verificadores) | CPF inválido → 400 apontando o campo; armazenado só com dígitos | ✅ |
+| RF-PESS-03 | Exclusão lógica bloqueada em contrato ativo | **Dado** pessoa parte de contrato Ativo, **quando** `DELETE`, **então** 409 | ✅ |
+| RF-PESS-04 | Busca por nome/documento/e-mail + filtro por papel + paginação | Paginação cap 100/página | ✅ |
+
+## Módulo 3 — Imóveis
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-IMO-01 | CRUD com endereço, características, valores (aluguel, condomínio, IPTU) e taxa de administração % | Aluguel ≤ 0 → 400; taxa fora de 0–100 → 400 | ✅ |
+| RF-IMO-02 | Código sequencial único (`IM-00001`) | Gerado pelo sistema, não editável | ✅ |
+| RF-IMO-03 | Fotos: múltiplas, 1 capa, ordenadas | JPG/PNG/WEBP ≤ 8 MB cada; primeira foto vira capa; remoção da capa promove a próxima | ✅ |
+| RF-IMO-04 | Status: Disponível, Locado, Reservado, Inativo | Imóvel só entra em contrato se Disponível; Locado ao criar contrato; Disponível ao encerrar | ✅ (status) 🔨 (ciclo) |
+
+## Módulo 4 — Documentos e análise cadastral (bloqueio)
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-DOC-01 | Catálogo de tipos: RG, CNH, CPF, comprovante residência, comprovante renda, holerite, contrato de trabalho, IPTU, matrícula, outro | Upload aceita qualquer tipo do catálogo | ✅ |
+| RF-DOC-02 | Checklist por papel: locatário e fiador exigem identidade (RG **ou** CNH), CPF, comprovante residência, comprovante renda | Checklist da pessoa lista cada tipo com exigido/status/pendência | ✅ |
+| RF-DOC-03 | Upload: PDF/JPG/PNG ≤ 15 MB | Extensão fora → 400; arquivo vazio → 400 | ✅ |
+| RF-DOC-04 | Fluxo de análise: EmAnálise → Aprovado/Rejeitado, com observação e auditor de quem analisou | Aprovado não volta atrás (re-análise só de EmAnálise/Rejeitado) | ✅ |
+| RF-DOC-05 | Validade com vencimento (comprovantes) | **Dado** doc aprovado com validade < data de referência, **então** conta como pendência | ✅ |
+| RF-DOC-06 | Auditoria LGPD de download | Toda baixa registra usuário, ação e data em `documento_acessos` | ✅ |
+| RF-DOC-07 | Pendência = tipo exigido sem versão aprovada e válida | Identidade satisfeita com RG **ou** CNH aprovado | ✅ |
+
+## Módulo 5 — Contratos de locação (coração do MVP)
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-CONT-01 | Criação exige: imóvel Disponível, ≥1 locatário, datas coerentes (prazo ≥ 1 mês), dia de vencimento 1–28 | Violação → 400 com campo indicado | 🔨 |
+| RF-CONT-02 | **Bloqueio documental**: contrato não é gerado com pendência de locatário/fiador na data de início | **Dado** pendência, **quando** `POST /api/contratos`, **então** 400 com `errors.pendencias` listando pessoa e tipos faltantes | 🔨 |
+| RF-CONT-03 | Garantia consistente: Fiador → ≥1 fiador na partes; Caução → valor > 0; Seguro-fiança → seguradora informada | Violação → 400 | 🔨 |
+| RF-CONT-04 | Número sequencial `CT-AAAA-0001` único | Gerado pelo sistema | 🔨 |
+| RF-CONT-05 | PDF conforme Lei 8.245/91: qualificação das partes, objeto, valor/pagamento, encargos, reajuste, garantia, duração/prorrogação (art. 47), rescisão/multa, cláusulas da biblioteca + extras, assinaturas | PDF paginado com numeração; texto consolidado imutável após criação | 🔨 |
+| RF-CONT-06 | Mensalidades geradas na criação para toda a vigência; 1ª parcela proporcional quando início > dia de vencimento (dias de uso ÷ dias do mês, arredondamento AwayFromZero) | Competência única por contrato (índice único); vencimento desloca ao mês seguinte quando proporcional | 🔨 |
+| RF-CONT-07 | Encerramento: antecipado → Rescindido com multa = aluguel × min(meses vincendos, aluguéis de multa); no fim → Encerrado sem multa. Mensalidades pendentes futuras canceladas; imóvel volta a Disponível | **Dado** rescisão a 6 meses do fim com multa de 3 aluguéis, **então** multa = 3 × aluguel vigente | 🔨 |
+| RF-CONT-08 | Renovação estende vigência, gera mensalidades dos novos meses e opcionalmente atualiza valor de pendentes | Nova data fim ≤ atual → 400 | 🔨 |
+| RF-CONT-09 | Reajuste aplica % ao aluguel e às mensalidades pendentes a partir da competência, com histórico auditável | Reajuste retroativo sobre mês pago → 409; % fora de 0,01–50 → 400 | 🔨 |
+
+## Módulo 6 — Financeiro
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-FIN-01 | Lista com filtros: status, competência, janela de vencimento, contrato; paginação | Combinação de filtros funciona em conjunto | 🔨 |
+| RF-FIN-02 | Baixa: data (≤ hoje), valor (default total), forma; estorno restaura Pendente/Atrasado | Baixar 2× → 409; data futura → 400 | 🔨 |
+| RF-FIN-03 | Recibo em PDF com valores discriminados, partes e imóvel | Disponível só após pagamento | 🔨 |
+| RF-FIN-04 | Repasse líquido ao proprietário = aluguel × (1 − taxa adm %) | Exposto em toda mensalidade | 🔨 |
+| RF-FIN-05 | Job diário: pendentes vencidas → Atrasadas; job diário: contratos com vigência esgotada → Encerrados + imóvel Disponível | Idempotente; sem Redis (Hangfire no PostgreSQL) | 🔨 |
+
+## Módulo 7 — Dashboard
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-DASH-01 | Visão geral: imóveis disponíveis/locados, contratos ativos, receita prevista do mês, arrecadado no mês, a vencer (30 d), vencidas | Valores conferem com financeiro | 🔨 |
+| RF-DASH-02 | Listas: próximas mensalidades, contratos expirando em 90 d, pendências documentais | Pendências por pessoa com tipos faltantes | 🔨 |
+| RF-DASH-03 | Arrecadação dos últimos 6 meses por competência | 6 pontos sempre (meses sem pagamento = 0) | 🔨 |
+
+## Módulo 8 — Cláusulas
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RF-CLAUS-01 | Biblioteca CRUD (Admin), cláusula versionada (Versao++), desativação no lugar de exclusão | Cláusula usada em contrato não é alterada retroativamente (texto consolidado no contrato) | ✅ |
+
+## Não-funcionais
+
+| ID | Requisito | Critério de aceitação | Status |
+|----|-----------|----------------------|--------|
+| RNF-SEG-01 | JWT HS256 com secret ≥ 32 bytes; fail-fast em Production com secret/DB default | Startup quebra com mensagem clara | 🔨 |
+| RNF-SEG-02 | Rate limiting global + login reforçado | 429 conforme RF-AUT-04 | 🔨 |
+| RNF-SEG-03 | Uploads: whitelist de extensão, tamanho, limites multipart explícitos, nome sanitizado em `Content-Disposition` | Header injection impossível | 🔨 |
+| RNF-SEG-04 | Path traversal bloqueado no storage | `..` em chave → 400 | ✅ |
+| RNF-SEG-05 | CORS restrito a origens conhecidas | Sem `AllowAnyOrigin` | 🔨 |
+| RNF-LGPD-01 | Dados sensíveis (RG/CPF/renda) com RBAC + trilha de auditoria de acesso | RF-DOC-06 | ✅ |
+| RNF-API-01 | Erros sempre em `ProblemDetails` (RFC 7807) com `errors` extensível | Frontend trata erros de um único formato | ✅ |
+| RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | 🔨 |
+| RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | 🔨 |
+| RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | 🔨 |
+| RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | 🔨 |
+
+## Fase 2 — já contratada (resumo)
+
+- **RF-PORT-01** 🔜 Feed XML padrão Zap (Zap + VivaReal) e feed OLX, via adaptadores isolados; imóvel Locado sai automaticamente do feed.
+- **RF-APIPUB-01** 🔜 API pública v1 por token (busca, ficha, POST lead) com rate limit e cache; site **nunca** acessa o banco interno (D6).
+- **RF-LEAD-01** 🔜 Pipeline de leads: origem (site/portal), corretor responsável, status, histórico, conversão em inquilino no contrato.
+
+## Fase 3 — já contratada (resumo)
+
+- **RF-SITE-01** 🔜 Site público Next.js (SSR/ISR) consumindo a API pública; webhook de revalidação entre sistemas; formulário de interesse → lead.
+
+## Backlog inspirado em sistemas de mercado (a validar com o cliente)
+
+> Pesquisa a detalhar na fase de documentação (PlugImob, Imobanco, Aloca, iMovi, Imovelweb e similares):
+> vistoria de entrada/saída com laudo fotográfico · boletos (Efí/PagHiper) · repasse automático ao proprietário
+> · índices IBGE automáticos para reajuste · notificações (WhatsApp/e-mail) de vencimento · agenda de visitas
+> · comissão de corretagem · portal do proprietário · OCR de documentos · scoring de inquilino.
