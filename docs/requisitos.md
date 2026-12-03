@@ -32,8 +32,8 @@
 |----|-----------|----------------------|--------|
 | RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 400 genérico (não revela qual campo) | ✅ |
 | RF-AUT-02 | Senhas com BCrypt + mínimo 8 caracteres | Hash nunca persiste em texto puro; criação/alteração de senha <8 chars → 400 | ✅ |
-| RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | 🔨 |
-| RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | 🔨 |
+| RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | ✅ |
+| RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | ✅ |
 
 Matriz RBAC (rota → perfis permitidos):
 
@@ -83,33 +83,33 @@ Matriz RBAC (rota → perfis permitidos):
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-CONT-01 | Criação exige: imóvel Disponível, ≥1 locatário, datas coerentes (prazo ≥ 1 mês), dia de vencimento 1–28 | Violação → 400 com campo indicado | 🔨 |
-| RF-CONT-02 | **Bloqueio documental**: contrato não é gerado com pendência de locatário/fiador na data de início | **Dado** pendência, **quando** `POST /api/contratos`, **então** 400 com `errors.pendencias` listando pessoa e tipos faltantes | 🔨 |
-| RF-CONT-03 | Garantia consistente: Fiador → ≥1 fiador na partes; Caução → valor > 0; Seguro-fiança → seguradora informada | Violação → 400 | 🔨 |
-| RF-CONT-04 | Número sequencial `CT-AAAA-0001` único | Gerado pelo sistema | 🔨 |
-| RF-CONT-05 | PDF conforme Lei 8.245/91: qualificação das partes, objeto, valor/pagamento, encargos, reajuste, garantia, duração/prorrogação (art. 47), rescisão/multa, cláusulas da biblioteca + extras, assinaturas | PDF paginado com numeração; texto consolidado imutável após criação | 🔨 |
-| RF-CONT-06 | Mensalidades geradas na criação para toda a vigência, **prorata die**: 1ª parcela proporcional quando início não é dia 1 (dias de uso ÷ dias do mês) e última proporcional quando o fim não é o último dia do mês — a soma das cobranças é exatamente o prazo × aluguel | Contrato 05/10/2026→04/10/2027, aluguel 2.500: cobranças = 2.177,42 + 11 × 2.500 + 322,58 = 30.000,00; competência única por contrato | 🔨 |
-| RF-CONT-07 | Encerramento: antecipado → Rescindido com multa = aluguel × min(meses vincendos, aluguéis de multa); no fim → Encerrado sem multa. Mensalidades pendentes futuras canceladas; imóvel volta a Disponível | **Dado** rescisão a 6 meses do fim com multa de 3 aluguéis, **então** multa = 3 × aluguel vigente | 🔨 |
-| RF-CONT-08 | Renovação estende vigência, gera mensalidades dos novos meses e opcionalmente atualiza valor de pendentes | Nova data fim ≤ atual → 400 | 🔨 |
-| RF-CONT-09 | Reajuste aplica % ao aluguel e às mensalidades pendentes a partir da competência, com histórico auditável | Reajuste retroativo sobre mês pago → 409; % fora de 0,01–50 → 400 | 🔨 |
+| RF-CONT-01 | Criação exige: imóvel Disponível, ≥1 locatário, datas coerentes (prazo ≥ 1 mês), dia de vencimento 1–28 | Violação → 400 com campo indicado | ✅ |
+| RF-CONT-02 | **Bloqueio documental**: contrato não é gerado com pendência de locatário/fiador na data de início | **Dado** pendência, **quando** `POST /api/contratos`, **então** 400 com `errors.pendencias` listando pessoa e tipos faltantes | ✅ |
+| RF-CONT-03 | Garantia consistente: Fiador → ≥1 fiador na partes; Caução → valor > 0; Seguro-fiança → seguradora informada | Violação → 400 | ✅ |
+| RF-CONT-04 | Número sequencial `CT-AAAA-0001` único | Gerado pelo sistema | ✅ |
+| RF-CONT-05 | PDF conforme Lei 8.245/91: qualificação das partes, objeto, valor/pagamento, encargos, reajuste, garantia, duração/prorrogação (art. 47), rescisão/multa, cláusulas da biblioteca + extras, assinaturas | PDF paginado com numeração; texto consolidado imutável após criação | ✅ |
+| RF-CONT-06 | Mensalidades geradas na criação para toda a vigência, **prorata die**: 1ª parcela proporcional quando início não é dia 1 (dias de uso ÷ dias do mês) e última proporcional quando o fim não é o último dia do mês — a soma das cobranças é exatamente o prazo × aluguel | Contrato 05/10/2026→04/10/2027, aluguel 2.500: cobranças = 2.177,42 + 11 × 2.500 + 322,58 = 30.000,00; competência única por contrato | ✅ |
+| RF-CONT-07 | Encerramento: antecipado → Rescindido com multa = aluguel × min(meses vincendos, aluguéis de multa); no fim → Encerrado sem multa. Mensalidades pendentes futuras canceladas; imóvel volta a Disponível | **Dado** rescisão a 6 meses do fim com multa de 3 aluguéis, **então** multa = 3 × aluguel vigente | ✅ |
+| RF-CONT-08 | Renovação estende vigência, gera mensalidades dos novos meses e opcionalmente atualiza valor de pendentes | Nova data fim ≤ atual → 400 | ✅ |
+| RF-CONT-09 | Reajuste aplica % ao aluguel e às mensalidades pendentes a partir da competência, com histórico auditável | Reajuste retroativo sobre mês pago → 409; % fora de 0,01–50 → 400 | ✅ |
 
 ## Módulo 6 — Financeiro
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-FIN-01 | Lista com filtros: status, competência, janela de vencimento, contrato; paginação | Combinação de filtros funciona em conjunto | 🔨 |
-| RF-FIN-02 | Baixa: data (≤ hoje), valor (default total), forma; estorno restaura Pendente/Atrasado | Baixar 2× → 409; data futura → 400 | 🔨 |
-| RF-FIN-03 | Recibo em PDF com valores discriminados, partes e imóvel | Disponível só após pagamento | 🔨 |
-| RF-FIN-04 | Repasse líquido ao proprietário = aluguel × (1 − taxa adm %) | Exposto em toda mensalidade | 🔨 |
-| RF-FIN-05 | Job diário: pendentes vencidas → Atrasadas; job diário: contratos com vigência esgotada → Encerrados + imóvel Disponível | Idempotente; sem Redis (Hangfire no PostgreSQL) | 🔨 |
+| RF-FIN-01 | Lista com filtros: status, competência, janela de vencimento, contrato; paginação | Combinação de filtros funciona em conjunto | ✅ |
+| RF-FIN-02 | Baixa: data (≤ hoje), valor (default total), forma; estorno restaura Pendente/Atrasado | Baixar 2× → 409; data futura → 400 | ✅ |
+| RF-FIN-03 | Recibo em PDF com valores discriminados, partes e imóvel | Disponível só após pagamento | ✅ |
+| RF-FIN-04 | Repasse líquido ao proprietário = aluguel × (1 − taxa adm %) | Exposto em toda mensalidade | ✅ |
+| RF-FIN-05 | Job diário: pendentes vencidas → Atrasadas; job diário: contratos com vigência esgotada → Encerrados + imóvel Disponível | Idempotente; sem Redis (Hangfire no PostgreSQL); agendamento verificado no dashboard | ✅* |
 
 ## Módulo 7 — Dashboard
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-DASH-01 | Visão geral: imóveis disponíveis/locados, contratos ativos, receita prevista do mês, arrecadado no mês, a vencer (30 d), vencidas | Valores conferem com financeiro | 🔨 |
-| RF-DASH-02 | Listas: próximas mensalidades, contratos expirando em 90 d, pendências documentais | Pendências por pessoa com tipos faltantes | 🔨 |
-| RF-DASH-03 | Arrecadação dos últimos 6 meses por competência | 6 pontos sempre (meses sem pagamento = 0) | 🔨 |
+| RF-DASH-01 | Visão geral: imóveis disponíveis/locados, contratos ativos, receita prevista do mês, arrecadado no mês, a vencer (30 d), vencidas | Valores conferem com financeiro | ✅ |
+| RF-DASH-02 | Listas: próximas mensalidades, contratos expirando em 90 d, pendências documentais | Pendências por pessoa com tipos faltantes | ✅ |
+| RF-DASH-03 | Arrecadação dos últimos 6 meses por competência | 6 pontos sempre (meses sem pagamento = 0) | ✅ |
 
 ## Módulo 8 — Cláusulas
 
@@ -121,17 +121,17 @@ Matriz RBAC (rota → perfis permitidos):
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RNF-SEG-01 | JWT HS256 com secret ≥ 32 bytes; fail-fast em Production com secret/DB default | Startup quebra com mensagem clara | 🔨 |
-| RNF-SEG-02 | Rate limiting global + login reforçado | 429 conforme RF-AUT-04 | 🔨 |
-| RNF-SEG-03 | Uploads: whitelist de extensão, tamanho, limites multipart explícitos, nome sanitizado em `Content-Disposition` | Header injection impossível | 🔨 |
+| RNF-SEG-01 | JWT HS256 com secret ≥ 32 bytes; fail-fast em Production com secret/DB default | Startup quebra com mensagem clara | ✅ |
+| RNF-SEG-02 | Rate limiting global + login reforçado | 429 conforme RF-AUT-04 | ✅ |
+| RNF-SEG-03 | Uploads: whitelist de extensão, tamanho, limites multipart explícitos, nome sanitizado em `Content-Disposition` | Header injection impossível | ✅ |
 | RNF-SEG-04 | Path traversal bloqueado no storage | `..` em chave → 400 | ✅ |
-| RNF-SEG-05 | CORS restrito a origens conhecidas | Sem `AllowAnyOrigin` | 🔨 |
+| RNF-SEG-05 | CORS restrito a origens conhecidas | Sem `AllowAnyOrigin` | ✅ |
 | RNF-LGPD-01 | Dados sensíveis (RG/CPF/renda) com RBAC + trilha de auditoria de acesso | RF-DOC-06 | ✅ |
 | RNF-API-01 | Erros sempre em `ProblemDetails` (RFC 7807) com `errors` extensível | Frontend trata erros de um único formato | ✅ |
-| RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | 🔨 |
-| RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | 🔨 |
-| RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | 🔨 |
-| RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | 🔨 |
+| RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | ✅ |
+| RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | ✅ |
+| RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | ✅ |
+| RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | 🔨 (README pendente) |
 
 ## Fase 2 — já contratada (resumo)
 
@@ -149,3 +149,5 @@ Matriz RBAC (rota → perfis permitidos):
 > vistoria de entrada/saída com laudo fotográfico · boletos (Efí/PagHiper) · repasse automático ao proprietário
 > · índices IBGE automáticos para reajuste · notificações (WhatsApp/e-mail) de vencimento · agenda de visitas
 > · comissão de corretagem · portal do proprietário · OCR de documentos · scoring de inquilino.
+
+\* ✅\* = agendamento verificado no dashboard do Hangfire; o disparo diário (06:00) ocorrerá em operação contínua.
