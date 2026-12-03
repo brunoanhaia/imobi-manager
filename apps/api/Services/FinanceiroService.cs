@@ -1,3 +1,4 @@
+using ImobiManager.Api.Boletos;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
@@ -85,6 +86,9 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         m.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
         m.BaixadoPorId = currentUser.Id;
 
+        // B2 — cobranças emitidas para esta mensalidade acompanham a baixa.
+        await CobrancaService.MarcarComoPagasAsync(db, id);
+
         await db.SaveChangesAsync();
         return ToDto(m);
     }
@@ -108,6 +112,9 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         m.FormaPagamento = null;
         m.BaixadoPorId = null;
         m.Observacao = $"Estornado em {hoje:dd/MM/yyyy}.";
+
+        // B2 — estorno devolve as cobranças ao estado emitida.
+        await CobrancaService.EstornarAsync(db, id);
 
         await db.SaveChangesAsync();
         return ToDto(m);

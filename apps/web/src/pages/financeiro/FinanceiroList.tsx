@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import {
-  App as AntApp, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
+  Alert, App as AntApp, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
   Popconfirm, Select, Space, Table, Tag, Typography,
 } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { MensalidadesApi, PessoasApi, PrestacaoApi } from '../../api/endpoints';
+import { MensalidadesApi, PessoasApi, PrestacaoApi, InformesApi, CobrancasApi } from '../../api/endpoints';
+import type { CobrancaEmitida } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Mensalidade, MensalidadeStatus } from '../../api/types';
 import { brl, competencia, dt, FORMA_PAGAMENTO, MENSALIDADE_STATUS, statusColor } from '../../utils/format';
@@ -22,6 +23,8 @@ export default function FinanceiroList() {
   const [baixando, setBaixando] = useState<Mensalidade | null>(null);
   const [prestacaoCompetencia, setPrestacaoCompetencia] = useState<dayjs.Dayjs | null>(dayjs().subtract(1, 'month').startOf('month'));
   const [prestacaoProprietario, setPrestacaoProprietario] = useState<number | undefined>();
+  const [informeAno, setInformeAno] = useState<dayjs.Dayjs | null>(dayjs().startOf('year'));
+  const [informeProprietario, setInformeProprietario] = useState<number | undefined>();
 
   const { data: proprietarios } = useQuery({
     queryKey: ['pessoas', 'proprietarios-financeiro'],
@@ -68,13 +71,35 @@ export default function FinanceiroList() {
     onError: (e) => message.error(apiError(e).title),
   });
 
+  const gerarInforme = useMutation({
+    mutationFn: () => {
+      const ano = informeAno?.year() ?? dayjs().year();
+      const proprietario = proprietarios?.items.find((p) => p.id === informeProprietario);
+      return InformesApi.gerar(informeProprietario!, ano, proprietario?.nome ?? '');
+    },
+    onSuccess: () => message.success('Informe de rendimentos gerado.'),
+    onError: (e) => message.error(apiError(e).title),
+  });
+
+  const emitirCobranca = useMutation({
+    mutationFn: (v: { mensalidadeId: number; via: 'boleto' | 'pix' }) =>
+      CobrancasApi.emitir(v.mensalidadeId, v.via),
+    onSuccess: (cobranca) => {
+      setCobrancaResult(cobranca);
+      qc.invalidateQueries({ queryKey: ['mensalidades'] });
+    },
+    onError: (e) => message.error(apiError(e).title),
+  });
+
+  const [cobrancaResult, setCobrancaResult] = useState<CobrancaEmitida | null>(null);
+
   const podeBaixar = hasRole('Admin', 'Financeiro');
   const podePrestacao = hasRole('Admin', 'Financeiro');
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       {podePrestacao && (
-        <Card title="Prestação de contas ao proprietário" size="small">
+        <Card title="Prestação de contas e informes ao proprietário" size="small">
           <Space wrap>
             <DatePicker
               picker="month"
@@ -90,7 +115,7 @@ export default function FinanceiroList() {
               placeholder="Proprietário"
               style={{ width: 260 }}
               value={prestacaoProprietario}
-              onChange={setPrestacaoProprietario}
+              onChange={(v) => { setPrestacaoProprietario(v); setInformeProprietario(v); }}
               options={(proprietarios?.items ?? []).map((p) => ({ value: p.id, label: p.nome }))}
             />
             <Button
@@ -99,10 +124,24 @@ export default function FinanceiroList() {
               loading={gerarPrestacao.isPending}
               onClick={() => gerarPrestacao.mutate()}
             >
-              Gerar PDF
+              Prestação mensal (PDF)
+            </Button>
+            <DatePicker
+              picker="year"
+              placeholder="Ano-calendário"
+              value={informeAno}
+              onChange={setInformeAno}
+              disabledDate={(d) => d.isAfter(dayjs().endOf('year'))}
+            />
+            <Button
+              disabled={!informeProprietario || !informeAno}
+              loading={gerarInforme.isPending}
+              onClick={() => gerarInforme.mutate()}
+            >
+              Informe de rendimentos do ano (PDF)
             </Button>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Receitas da competência, taxa de administração, repasse líquido e pendências com mora.
+              Prestação: receitas, taxa de adm. e repasse líquido · Informe: ano-calendário para o IR do locador.
             </Typography.Text>
           </Space>
         </Card>
@@ -180,7 +219,11 @@ export default function FinanceiroList() {
             render: (_: unknown, m: Mensalidade) => (
               <Space>
                 {podeBaixar && (m.status === 'pendente' || m.status === 'atrasado') && (
-                  <a onClick={() => setBaixando(m)}>baixar</a>
+                  <>
+                    <a onClick={() => setBaixando(m)}>baixar</a>
+                    <a onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'boleto' })}>boleto</a>
+                    <a onClick={() => emitirCobranca.mutate({ mensalidadeId: m.id, via: 'pix' })}>PIX</a>
+                  </>
                 )}
                 {podeBaixar && m.status === 'pago' && (
                   <>
@@ -206,6 +249,40 @@ export default function FinanceiroList() {
             qc.invalidateQueries({ queryKey: ['dashboard'] });
           }}
         />
+      )}
+
+      {cobrancaResult && (
+        <Modal
+          open
+          title={`Cobrança ${cobrancaResult.via.toUpperCase()} — ${brl(cobrancaResult.valor)}`}
+          onCancel={() => setCobrancaResult(null)}
+          footer={<Button onClick={() => setCobrancaResult(null)}>Fechar</Button>}
+        >
+          {cobrancaResult.simulada ? (
+            <Alert
+              type="warning"
+              showIcon
+              message="Cobrança SIMULADA — gateway inativo"
+              description={cobrancaResult.observacao ?? 'Configure Boletos:Ativo e o provedor para emissão real.'}
+              style={{ marginBottom: 16 }}
+            />
+          ) : (
+            <Alert type="success" showIcon message={`Emitida via ${cobrancaResult.provedor}`} style={{ marginBottom: 16 }} />
+          )}
+          {cobrancaResult.linhaDigitavel && (
+            <Typography.Paragraph copyable style={{ fontFamily: 'monospace' }}>
+              {cobrancaResult.linhaDigitavel}
+            </Typography.Paragraph>
+          )}
+          {cobrancaResult.pixCopiaECola && (
+            <Typography.Paragraph copyable style={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}>
+              {cobrancaResult.pixCopiaECola}
+            </Typography.Paragraph>
+          )}
+          <Typography.Text type="secondary">
+            Vencimento {dt(cobrancaResult.vencimento)} · a cobrança acompanha a baixa/estorno automaticamente.
+          </Typography.Text>
+        </Modal>
       )}
       </Card>
     </Space>

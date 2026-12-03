@@ -81,9 +81,9 @@ Sistema interno completo (gestão, contratos, financeiro, documentos), portais v
 | **B4** Notificações | ✅ e-mail de vencimento (3 dias) e atraso via SMTP configurável, job 08:00 + disparo manual; WhatsApp aguarda provedor |
 | **B7** Índices automáticos | ✅ IPCA acumulado 12m via IBGE com sugestão no reajuste; IGP-M manual (sem API pública) |
 | **B5** Vistorias | ✅ laudo de entrada/saída com ambientes, fotos e PDF no detalhe do contrato |
-| **B2** Boletos/PIX automáticos | **aguarda escolha do gateway** (Efí, PJBank…) — baixa manual + recibo + prestação cobrem a operação |
-| **B1** DIMOB/informes | **aguarda validação do layout oficial com o contador** |
-| **B8** OCR de documentos | **aguarda escolha do provedor** |
+| **B2** Boletos/PIX | ✅ arquitetura completa: emissão simulada e auditável (linha/PIX), acompanha baixa/estorno; produção aguarda credenciais do gateway |
+| **B1** Informes/DIMOB | ✅ informe de rendimentos ao locador (PDF por ano-calendário); arquivo DIMOB fiscal aguarda validação do layout oficial com o contador |
+| **B8** OCR de documentos | ✅ abstração + endpoint prontos; ativação aguarda escolha do provedor (nenhum dado é inferido sem OCR real) |
 
 ## Convenções do repositório
 

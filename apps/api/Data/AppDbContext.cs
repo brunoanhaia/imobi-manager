@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Vistoria> Vistorias => Set<Vistoria>();
     public DbSet<VistoriaItem> VistoriaItens => Set<VistoriaItem>();
     public DbSet<VistoriaFoto> VistoriaFotos => Set<VistoriaFoto>();
+    public DbSet<Cobranca> Cobrancas => Set<Cobranca>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
