@@ -1,17 +1,31 @@
 import { useState } from 'react';
 import {
-  App as AntApp, Button, Card, Col, DatePicker, Form, Input, Modal,
-  Popconfirm, Radio, Row, Space, Tag, Upload,
-} from 'antd';
-import { CameraOutlined, PlusOutlined } from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import AddIcon from '@mui/icons-material/Add';
+import CameraIcon from '@mui/icons-material/PhotoCameraOutlined';
+import DeleteIcon from '@mui/icons-material/DeleteOutlined';
+import { useFieldArray, useForm } from 'react-hook-form';
 import dayjs from 'dayjs';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { VistoriasApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Vistoria, VistoriaTipo } from '../../api/types';
 import { dt, dtHora } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import PageCard from '../../ui/PageCard';
+import Confirmar from '../../ui/Confirmar';
 import TabelaResponsiva from '../../components/TabelaResponsiva';
+import { useToast } from '../../ui/Toast';
+import { CampoData, CampoRadio, CampoTexto } from '../../ui/fields';
 
 interface VistoriaFormValues {
   tipo: VistoriaTipo;
@@ -23,11 +37,20 @@ interface VistoriaFormValues {
 
 export default function VistoriasCard({ contratoId }: { contratoId: number }) {
   const { hasRole } = useAuth();
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const qc = useQueryClient();
   const [modalAberto, setModalAberto] = useState(false);
   const [arquivosPendentes, setArquivosPendentes] = useState<Record<number, File[]>>({});
-  const [form] = Form.useForm<VistoriaFormValues>();
+  const { control, handleSubmit, reset } = useForm<VistoriaFormValues>({
+    defaultValues: {
+      tipo: 'entrada',
+      data: dayjs(),
+      observacoesGerais: '',
+      acompanhanteLocatario: '',
+      itens: [{ comodo: 'Sala', descricao: '' }],
+    },
+  });
+  const { fields, append, remove } = useFieldArray({ control, name: 'itens' });
 
   const { data: vistorias } = useQuery({
     queryKey: ['vistorias', contratoId],
@@ -44,200 +67,184 @@ export default function VistoriasCard({ contratoId }: { contratoId: number }) {
         itens: v.itens,
       }),
     onSuccess: () => {
-      message.success('Vistoria agendada com laudo prévio.');
+      toast.success('Vistoria agendada com laudo prévio.');
       qc.invalidateQueries({ queryKey: ['vistorias', contratoId] });
       setModalAberto(false);
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const realizar = useMutation({
     mutationFn: (v: Vistoria) => VistoriasApi.realizar(v.id, {}),
     onSuccess: () => {
-      message.success('Vistoria registrada como realizada.');
+      toast.success('Vistoria registrada como realizada.');
       qc.invalidateQueries({ queryKey: ['vistorias', contratoId] });
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const enviarFotos = useMutation({
     mutationFn: (v: { vistoriaId: number; arquivos: File[] }) =>
       VistoriasApi.adicionarFotos(v.vistoriaId, v.arquivos),
     onSuccess: () => {
-      message.success('Fotos anexadas ao laudo.');
+      toast.success('Fotos anexadas ao laudo.');
       setArquivosPendentes({});
       qc.invalidateQueries({ queryKey: ['vistorias', contratoId] });
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const podeGerir = hasRole('Admin', 'Corretor');
 
+  const abrirModal = () => {
+    reset({
+      tipo: 'entrada',
+      data: dayjs(),
+      observacoesGerais: '',
+      acompanhanteLocatario: '',
+      itens: [{ comodo: 'Sala', descricao: '' }],
+    });
+    setModalAberto(true);
+  };
+
   return (
-    <Card
-      title="Vistorias de entrada/saída"
-      size="small"
-      extra={
-        podeGerir && (
-          <Button
-            type="primary" icon={<PlusOutlined />}
-            onClick={() => { form.resetFields(); setModalAberto(true); }}
-          >
-            Agendar vistoria
-          </Button>
-        )
-      }
+    <PageCard
+      titulo="Vistorias de entrada/saída"
+      extra={podeGerir && (
+        <Button variant="contained" startIcon={<AddIcon />} onClick={abrirModal}>
+          Agendar vistoria
+        </Button>
+      )}
     >
       <TabelaResponsiva
         rowKey="id"
         dados={vistorias ?? []}
         vazio="Nenhuma vistoria registrada."
         tituloCartao={(v) => (
-          <Space size={6} wrap>
-            <Tag color={v.tipo === 'entrada' ? 'blue' : 'red'}>{v.tipo === 'entrada' ? 'Entrada' : 'Saída'}</Tag>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            <Chip size="small" color={v.tipo === 'entrada' ? 'info' : 'error'} label={v.tipo === 'entrada' ? 'Entrada' : 'Saída'} />
             <span>{dt(v.data)}</span>
-            <Tag color={v.status === 'realizada' ? 'green' : 'gold'}>
-              {v.status === 'realizada' ? `realizada ${dtHora(v.realizadaEm)}` : 'agendada'}
-            </Tag>
-          </Space>
+            <Chip
+              size="small"
+              color={v.status === 'realizada' ? 'success' : 'warning'}
+              label={v.status === 'realizada' ? `realizada ${dtHora(v.realizadaEm)}` : 'agendada'}
+            />
+          </Stack>
         )}
         colunas={[
           {
             title: 'Tipo', dataIndex: 'tipo',
-            render: (t: VistoriaTipo) => <Tag color={t === 'entrada' ? 'blue' : 'red'}>{t === 'entrada' ? 'Entrada' : 'Saída'}</Tag>,
+            render: (t: VistoriaTipo) => <Chip size="small" color={t === 'entrada' ? 'info' : 'error'} label={t === 'entrada' ? 'Entrada' : 'Saída'} />,
           },
           { title: 'Data', dataIndex: 'data', render: dt },
           {
             title: 'Status', dataIndex: 'status',
-            render: (s: string, v) => (
-              <Tag color={s === 'realizada' ? 'green' : 'gold'}>
-                {s === 'realizada' ? `realizada ${dtHora(v.realizadaEm)}` : 'agendada'}
-              </Tag>
+            render: (s: string, v: Vistoria) => (
+              <Chip
+                size="small"
+                color={s === 'realizada' ? 'success' : 'warning'}
+                label={s === 'realizada' ? `realizada ${dtHora(v.realizadaEm)}` : 'agendada'}
+              />
             ),
           },
           {
             title: 'Laudo', render: (_: unknown, v: Vistoria) => (
-              <span>
-                {v.itens.length} ambiente(s) · {v.fotos.length} foto(s)
-                {v.observacoesGerais ? ' · obs.' : ''}
-              </span>
+              <Typography variant="body2">
+                {v.itens.length} ambiente(s) · {v.fotos.length} foto(s){v.observacoesGerais ? ' · obs.' : ''}
+              </Typography>
             ),
           },
           ...(podeGerir
             ? [{
                 title: 'Ações',
                 render: (_: unknown, v: Vistoria) => (
-                  <Space wrap>
-                    <a onClick={() => VistoriasApi.laudo(v)}>laudo PDF</a>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+                    <Button size="small" onClick={() => VistoriasApi.laudo(v)}>laudo PDF</Button>
                     {v.status === 'agendada' && (
-                      <Popconfirm title="Marcar como realizada?" onConfirm={() => realizar.mutate(v)}>
-                        <TypographyLink>realizada</TypographyLink>
-                      </Popconfirm>
+                      <Confirmar titulo="Marcar como realizada?" onConfirm={() => realizar.mutate(v)}>
+                        <Button size="small">realizada</Button>
+                      </Confirmar>
                     )}
-                    <Upload
-                      accept="image/*"
-                      capture="environment"
-                      multiple
-                      showUploadList={false}
-                      beforeUpload={(f) => {
-                        setArquivosPendentes((prev) => ({ ...prev, [v.id]: [...(prev[v.id] ?? []), f] }));
-                        return false;
-                      }}
-                    >
-                      <a><CameraOutlined /> fotos</a>
-                    </Upload>
+                    <Button component="label" size="small" startIcon={<CameraIcon />}>
+                      fotos
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        multiple
+                        onChange={(e) => {
+                          const novos = Array.from(e.target.files ?? []);
+                          setArquivosPendentes((prev) => ({ ...prev, [v.id]: [...(prev[v.id] ?? []), ...novos] }));
+                        }}
+                      />
+                    </Button>
                     {(arquivosPendentes[v.id]?.length ?? 0) > 0 && (
-                      <a onClick={() => enviarFotos.mutate({ vistoriaId: v.id, arquivos: arquivosPendentes[v.id] })}>
+                      <Button size="small" variant="contained" onClick={() => enviarFotos.mutate({ vistoriaId: v.id, arquivos: arquivosPendentes[v.id] })}>
                         enviar {arquivosPendentes[v.id].length}
-                      </a>
+                      </Button>
                     )}
-                  </Space>
+                  </Stack>
                 ),
               }]
             : [{
                 title: 'Laudo PDF',
-                render: (_: unknown, v: Vistoria) => <a onClick={() => VistoriasApi.laudo(v)}>laudo PDF</a>,
+                render: (_: unknown, v: Vistoria) => <Button size="small" onClick={() => VistoriasApi.laudo(v)}>laudo PDF</Button>,
               }]),
         ]}
       />
 
-      <Modal
-        open={modalAberto}
-        title="Agendar vistoria"
-        okText="Agendar"
-        cancelText="Cancelar"
-        onCancel={() => setModalAberto(false)}
-        onOk={() => form.submit()}
-        confirmLoading={criar.isPending}
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={(v) => criar.mutate(v)}
-          initialValues={{ tipo: 'entrada', data: dayjs(), itens: [{ comodo: 'Sala', descricao: '' }] }}
-        >
-          <Space size="large" wrap style={{ display: 'flex' }}>
-            <Form.Item name="tipo" label="Tipo" rules={[{ required: true }]}>
-              <Radio.Group>
-                <Radio value="entrada">Entrada</Radio>
-                <Radio value="saida">Saída</Radio>
-              </Radio.Group>
-            </Form.Item>
-            <Form.Item name="data" label="Data" rules={[{ required: true, message: 'Obrigatório' }]}>
-              <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" style={{ width: '100%' }} />
-            </Form.Item>
-          </Space>
-          <Form.Item name="acompanhanteLocatario" label="Acompanhante (locatário)">
-            <Input placeholder="Quem acompanha a vistoria" />
-          </Form.Item>
-          <Form.Item name="observacoesGerais" label="Observações gerais">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <TypographyBold>Ambientes do laudo</TypographyBold>
-          <Form.List name="itens">
-            {(campos, { add, remove }) => (
-              <>
-                {campos.map((campo, indice) => (
-                  <Row key={campo.key} gutter={8} style={{ marginBottom: 8 }}>
-                    <Col xs={24} sm={7}>
-                      <Form.Item
-                        name={[campo.name, 'comodo']}
-                        rules={[{ required: true, message: 'Cômodo' }]}
-                        style={{ marginBottom: 0 }}
-                      >
-                        <Input placeholder="Cômodo (ex.: Sala)" />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} sm={14}>
-                      <Form.Item
-                        name={[campo.name, 'descricao']}
-                        rules={[{ required: true, message: 'Descreva o estado' }]}
-                        style={{ marginBottom: 0 }}
-                      >
-                        <Input placeholder="Estado / observações" />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} sm={3}>
-                      {indice > 0 && <a onClick={() => remove(campo.name)} style={{ color: '#dc2626' }}>remover</a>}
-                    </Col>
-                  </Row>
-                ))}
-                <Button type="dashed" block onClick={() => add({ comodo: '', descricao: '' })}>
-                  + Adicionar ambiente
-                </Button>
-              </>
-            )}
-          </Form.List>
-        </Form>
-      </Modal>
-    </Card>
+      <Dialog open={modalAberto} onClose={() => setModalAberto(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Agendar vistoria</DialogTitle>
+        <DialogContent>
+          <Stack component="form" spacing={2} sx={{ mt: 1 }} onSubmit={handleSubmit((v) => criar.mutate(v))}>
+            <CampoRadio
+              control={control} name="tipo" label="Tipo"
+              options={[{ value: 'entrada', label: 'Entrada' }, { value: 'saida', label: 'Saída' }]}
+            />
+            <CampoData control={control} name="data" label="Data" rules={{ required: 'Obrigatório' }} />
+            <CampoTexto control={control} name="acompanhanteLocatario" label="Acompanhante (locatário)" placeholder="Quem acompanha a vistoria" />
+            <CampoTexto control={control} name="observacoesGerais" label="Observações gerais" multiline rows={2} />
+
+            <Divider />
+            <Typography variant="subtitle2">Ambientes do laudo</Typography>
+            <Stack spacing={1.5}>
+              {fields.map((campo, indice) => (
+                <Stack key={campo.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
+                  <CampoTexto
+                    control={control}
+                    name={`itens.${indice}.comodo`}
+                    label="Cômodo"
+                    placeholder="Ex.: Sala"
+                    rules={{ required: 'Cômodo' }}
+                  />
+                  <CampoTexto
+                    control={control}
+                    name={`itens.${indice}.descricao`}
+                    label="Estado / observações"
+                    placeholder="Descreva o estado"
+                    rules={{ required: 'Descreva o estado' }}
+                  />
+                  {indice > 0 && (
+                    <IconButton aria-label="Remover ambiente" onClick={() => remove(indice)} sx={{ mt: { sm: 1 } }}>
+                      <DeleteIcon />
+                    </IconButton>
+                  )}
+                </Stack>
+              ))}
+            </Stack>
+            <Button variant="outlined" startIcon={<AddIcon />} onClick={() => append({ comodo: '', descricao: '' })}>
+              Adicionar ambiente
+            </Button>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setModalAberto(false)}>Cancelar</Button>
+          <Button variant="contained" onClick={handleSubmit((v) => criar.mutate(v))} disabled={criar.isPending}>
+            Agendar
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </PageCard>
   );
-}
-
-function TypographyLink({ children }: { children: React.ReactNode }) {
-  return <span style={{ color: '#1d4ed8', cursor: 'pointer' }}>{children}</span>;
-}
-
-function TypographyBold({ children }: { children: React.ReactNode }) {
-  return <span style={{ fontWeight: 600, display: 'block', margin: '4px 0 8px' }}>{children}</span>;
 }

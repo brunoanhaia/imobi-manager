@@ -1,6 +1,12 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Descriptions, Image, Popconfirm, Space, Tag, Typography, Upload } from 'antd';
-import { StarOutlined, UploadOutlined } from '@ant-design/icons';
+import {
+  Box,
+  Button,
+  Chip,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import UploadIcon from '@mui/icons-material/UploadFileOutlined';
+import StarIcon from '@mui/icons-material/StarBorder';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { ImoveisApi } from '../../api/endpoints';
@@ -9,15 +15,27 @@ import type { Foto } from '../../api/types';
 import { brl, STATUS_IMOVEL, TIPO_IMOVEL, dt } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
 import AuthImage from '../../components/AuthImage';
+import PageCard from '../../ui/PageCard';
+import Confirmar from '../../ui/Confirmar';
+import { useToast } from '../../ui/Toast';
 
-const statusColor: Record<string, string> = {
-  disponivel: 'green', locado: 'blue', reservado: 'gold', inativo: 'default',
+const statusColor: Record<string, 'success' | 'info' | 'warning' | 'default'> = {
+  disponivel: 'success', locado: 'info', reservado: 'warning', inativo: 'default',
 };
+
+function Campo({ rotulo, valor, span }: { rotulo: string; valor: React.ReactNode; span?: number }) {
+  return (
+    <Box sx={{ gridColumn: span ? { xs: 'span 1', md: `span ${span}` } : undefined }}>
+      <Typography variant="caption" color="text.secondary">{rotulo}</Typography>
+      <Typography component="div" variant="body2" sx={{ wordBreak: 'break-word' }}>{valor}</Typography>
+    </Box>
+  );
+}
 
 export default function ImovelDetail() {
   const { id } = useParams<{ id: string }>();
   const { hasRole } = useAuth();
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const qc = useQueryClient();
   const imovelId = Number(id);
   const [arquivos, setArquivos] = useState<File[]>([]);
@@ -27,112 +45,118 @@ export default function ImovelDetail() {
   const uploadFotos = useMutation({
     mutationFn: () => ImoveisApi.adicionarFotos(imovelId, arquivos),
     onSuccess: () => {
-      message.success('Fotos enviadas.');
+      toast.success('Fotos enviadas.');
       setArquivos([]);
       qc.invalidateQueries({ queryKey: ['imovel', imovelId] });
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const definirCapa = useMutation({
     mutationFn: (fotoId: number) => ImoveisApi.definirCapa(imovelId, fotoId),
-    onSuccess: () => { message.success('Capa definida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
-    onError: (e) => message.error(apiError(e).title),
+    onSuccess: () => { toast.success('Capa definida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const removerFoto = useMutation({
     mutationFn: (fotoId: number) => ImoveisApi.removerFoto(imovelId, fotoId),
-    onSuccess: () => { message.success('Foto removida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
-    onError: (e) => message.error(apiError(e).title),
+    onSuccess: () => { toast.success('Foto removida.'); qc.invalidateQueries({ queryKey: ['imovel', imovelId] }); },
+    onError: (e) => toast.error(apiError(e).title),
   });
 
-  if (!imovel) return <Card loading />;
+  if (!imovel) return <PageCard><Typography>Carregando…</Typography></PageCard>;
 
   const podeEditar = hasRole('Admin', 'Corretor');
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="large">
-      <Card
-        title={
-          <Space>
-            {imovel.codigo} — {imovel.logradouro}, {imovel.numero}
-            <Tag color={statusColor[imovel.status]}>{STATUS_IMOVEL[imovel.status]}</Tag>
-          </Space>
+    <Stack spacing={3}>
+      <PageCard
+        titulo={
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            <span>{imovel.codigo} — {imovel.logradouro}, {imovel.numero}</span>
+            <Chip size="small" label={STATUS_IMOVEL[imovel.status]} color={statusColor[imovel.status]} />
+          </Stack>
         }
       >
-        <Descriptions size="small" column={{ xs: 1, md: 3 }}>
-          <Descriptions.Item label="Tipo">{TIPO_IMOVEL[imovel.tipoImovel]}</Descriptions.Item>
-          <Descriptions.Item label="Proprietário">{imovel.proprietario.nome}</Descriptions.Item>
-          <Descriptions.Item label="Condomínio">{imovel.condominioNome ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="Bairro/Cidade">{imovel.bairro} — {imovel.cidade}/{imovel.uf}</Descriptions.Item>
-          <Descriptions.Item label="CEP">{imovel.cep}</Descriptions.Item>
-          <Descriptions.Item label="Complemento">{imovel.complemento ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="Quartos">{imovel.quartos}</Descriptions.Item>
-          <Descriptions.Item label="Banheiros">{imovel.banheiros}</Descriptions.Item>
-          <Descriptions.Item label="Vagas">{imovel.vagas}</Descriptions.Item>
-          <Descriptions.Item label="Área útil/total">{imovel.areaUtil ?? '—'} / {imovel.areaTotal ?? '—'} m²</Descriptions.Item>
-          <Descriptions.Item label="Aluguel">{brl(imovel.valorAluguel)}</Descriptions.Item>
-          <Descriptions.Item label="Condomínio">{brl(imovel.valorCondominio)}</Descriptions.Item>
-          <Descriptions.Item label="IPTU">{brl(imovel.valorIptu)}</Descriptions.Item>
-          <Descriptions.Item label="Taxa adm.">{imovel.taxaAdministracaoPercentual}%</Descriptions.Item>
-          <Descriptions.Item label="Cadastrado em">{dt(imovel.criadoEm)}</Descriptions.Item>
-          {imovel.descricao && <Descriptions.Item label="Descrição" span={3}>{imovel.descricao}</Descriptions.Item>}
-          {imovel.observacoesInternas && (
-            <Descriptions.Item label="Observações internas" span={3}><Typography.Text type="secondary">{imovel.observacoesInternas}</Typography.Text></Descriptions.Item>
-          )}
-        </Descriptions>
-      </Card>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
+          <Campo rotulo="Tipo" valor={TIPO_IMOVEL[imovel.tipoImovel]} />
+          <Campo rotulo="Proprietário" valor={imovel.proprietario.nome} />
+          <Campo rotulo="Condomínio" valor={imovel.condominioNome ?? '—'} />
+          <Campo rotulo="Bairro/Cidade" valor={`${imovel.bairro} — ${imovel.cidade}/${imovel.uf}`} />
+          <Campo rotulo="CEP" valor={imovel.cep} />
+          <Campo rotulo="Complemento" valor={imovel.complemento ?? '—'} />
+          <Campo rotulo="Quartos" valor={imovel.quartos} />
+          <Campo rotulo="Banheiros" valor={imovel.banheiros} />
+          <Campo rotulo="Vagas" valor={imovel.vagas} />
+          <Campo rotulo="Área útil/total" valor={`${imovel.areaUtil ?? '—'} / ${imovel.areaTotal ?? '—'} m²`} />
+          <Campo rotulo="Aluguel" valor={brl(imovel.valorAluguel)} />
+          <Campo rotulo="Venda" valor={imovel.valorVenda ? brl(imovel.valorVenda) : '—'} />
+          <Campo rotulo="Condomínio" valor={brl(imovel.valorCondominio)} />
+          <Campo rotulo="IPTU" valor={brl(imovel.valorIptu)} />
+          <Campo rotulo="Taxa adm." valor={`${imovel.taxaAdministracaoPercentual}%`} />
+          <Campo rotulo="Cadastrado em" valor={dt(imovel.criadoEm)} />
+          {imovel.descricao && <Campo rotulo="Descrição" valor={imovel.descricao} span={3} />}
+          {imovel.observacoesInternas && <Campo rotulo="Observações internas" valor={imovel.observacoesInternas} span={3} />}
+        </Box>
+      </PageCard>
 
-      <Card
-        title="Fotos"
-        size="small"
+      <PageCard
+        titulo="Fotos"
         extra={
           podeEditar && (
-            <Space>
-              <Upload
-                accept="image/*"
-                capture="environment"
-                multiple
-                showUploadList={false}
-                beforeUpload={(f) => { setArquivos((prev) => [...prev, f]); return false; }}
-              >
-                <Button icon={<UploadOutlined />}>Adicionar fotos (câmera ou galeria)</Button>
-              </Upload>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+              <Button component="label" variant="outlined" startIcon={<UploadIcon />}>
+                Adicionar fotos (câmera ou galeria)
+                <input
+                  hidden
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  multiple
+                  onChange={(e) => setArquivos((prev) => [...prev, ...Array.from(e.target.files ?? [])])}
+                />
+              </Button>
               {arquivos.length > 0 && (
-                <Button type="primary" onClick={() => uploadFotos.mutate()} loading={uploadFotos.isPending}>
+                <Button variant="contained" onClick={() => uploadFotos.mutate()} disabled={uploadFotos.isPending}>
                   Enviar {arquivos.length} arquivo(s)
                 </Button>
               )}
-            </Space>
+            </Stack>
           )
         }
       >
         {arquivos.length > 0 && (
-          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
             Pendentes: {arquivos.map((a) => a.name).join(', ')}
-          </Typography.Paragraph>
+          </Typography>
         )}
-        <Image.PreviewGroup>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {imovel.fotos.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">Nenhuma foto cadastrada.</Typography>
+        ) : (
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 2 }}>
             {imovel.fotos.map((f: Foto) => (
-              <div key={f.id} style={{ width: 200 }}>
-                <div style={{ position: 'relative' }}>
-                  <AuthImage fotoId={f.id} style={{ width: 200, height: 140, objectFit: 'cover', borderRadius: 4 }} />
-                  {f.capa && <Tag color="gold" style={{ position: 'absolute', top: 4, left: 4 }}>capa</Tag>}
-                </div>
+              <Box key={f.id}>
+                <Box sx={{ position: 'relative' }}>
+                  <AuthImage fotoId={f.id} style={{ width: '100%', height: 130, objectFit: 'cover', borderRadius: 8 }} />
+                  {f.capa && <Chip size="small" label="capa" color="warning" sx={{ position: 'absolute', top: 6, left: 6 }} />}
+                </Box>
                 {podeEditar && (
-                  <Space style={{ marginTop: 4 }}>
-                    {!f.capa && <a onClick={() => definirCapa.mutate(f.id)}><StarOutlined /> definir capa</a>}
-                    <Popconfirm title="Remover esta foto?" onConfirm={() => removerFoto.mutate(f.id)}>
-                      <Typography.Text type="danger" style={{ cursor: 'pointer', fontSize: 12 }}>remover</Typography.Text>
-                    </Popconfirm>
-                  </Space>
+                  <Stack direction="row" spacing={1} sx={{ mt: 0.5 }} flexWrap="wrap">
+                    {!f.capa && (
+                      <Button size="small" startIcon={<StarIcon />} onClick={() => definirCapa.mutate(f.id)}>
+                        capa
+                      </Button>
+                    )}
+                    <Confirmar titulo="Remover esta foto?" onConfirm={() => removerFoto.mutate(f.id)}>
+                      <Button size="small" color="error">remover</Button>
+                    </Confirmar>
+                  </Stack>
                 )}
-              </div>
+              </Box>
             ))}
-          </div>
-        </Image.PreviewGroup>
-      </Card>
-    </Space>
+          </Box>
+        )}
+      </PageCard>
+    </Stack>
   );
 }

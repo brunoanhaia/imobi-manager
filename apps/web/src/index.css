@@ -1,181 +1,33 @@
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-text-size-adjust: 100%;
-}
-
-* { box-sizing: border-box; }
-
-:focus-visible {
-  outline: 3px solid #93c5fd;
-  outline-offset: 2px;
-}
-
-/* ---------- shell do painel ---------- */
-.app-marca {
-  color: #fff;
-  padding: 20px;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: 0.5px;
-}
-.app-marca span,
-.app-header-marca span { color: #60a5fa; }
-
-.app-header {
-  background: #fff;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding-inline: 24px;
-  border-bottom: 1px solid #f0f0f0;
-  line-height: normal;
-}
-
-.app-header-esquerda,
-.app-header-usuario {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.app-header-marca { font-size: 15px; letter-spacing: 0.3px; white-space: nowrap; }
-.app-header-nome { max-width: 240px; }
-.app-menu-botao { min-width: 44px; min-height: 44px; }
-
-.app-content {
-  padding: 24px;
   background: #f5f5f5;
 }
 
-/* ---------- tabela em cartões (celular) ---------- */
-.tabela-cartoes { display: flex; flex-direction: column; gap: 12px; }
-.cartao-item { border-radius: 10px; }
-.cartao-titulo {
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.35;
-  margin-bottom: 10px;
-  padding-right: 4px;
+* {
+  box-sizing: border-box;
 }
-.cartao-campos { display: flex; flex-direction: column; gap: 6px; }
-.cartao-campo {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  font-size: 13px;
-  line-height: 1.4;
-  padding-bottom: 6px;
-  border-bottom: 1px dashed #f0f0f0;
+
+a {
+  color: inherit;
+  text-decoration: none;
 }
-.cartao-campo:last-child { border-bottom: 0; padding-bottom: 0; }
-.cartao-rotulo { color: #8c8c8c; flex: 0 0 auto; }
-.cartao-valor { text-align: right; font-weight: 500; min-width: 0; word-break: break-word; }
 
-.cartao-mais { margin-top: 8px; }
-.cartao-mais > summary {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  color: #1d4ed8;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  list-style: none;
-}
-.cartao-mais > summary::-webkit-details-marker { display: none; }
-.cartao-mais > summary::after { content: '▾'; margin-left: 6px; }
-.cartao-mais[open] > summary::after { content: '▴'; }
-
-.cartao-acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  align-items: center;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #f0f0f0;
-}
-.cartao-acoes a,
-.cartao-acoes .ant-typography {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.cartoes-paginacao { display: flex; justify-content: center; padding-top: 8px; }
-
-/* ---------- celular ---------- */
-@media (max-width: 767px) {
-  .app-header {
-    padding-inline: 8px;
-    height: 56px;
-    line-height: normal;
-  }
-  .app-header-nome { max-width: 110px; }
-  .app-header-usuario .ant-tag { margin-inline-end: 0; }
-  .app-content { padding: 12px; }
-
-  /* Formulários em uma coluna: qualquer Row/Col vira 100% */
-  .ant-form .ant-row > .ant-col { flex: 0 0 100%; max-width: 100%; }
-
-  /* Campos agrupados em Space também ocupam a linha inteira */
-  .ant-form .ant-space-horizontal { display: flex; flex-wrap: wrap; width: 100%; }
-  .ant-form .ant-space-horizontal > .ant-space-item { flex: 1 1 100%; width: 100%; }
-  .ant-form .ant-space-horizontal .ant-picker,
-  .ant-form .ant-space-horizontal .ant-select,
-  .ant-form .ant-space-horizontal .ant-input-number { width: 100% !important; }
-
-  .ant-card-head { padding-inline: 12px; min-height: 48px; }
-  .ant-card-head-wrapper { flex-direction: column; align-items: stretch; gap: 4px; }
-  .ant-card-head-title {
-    white-space: normal !important;
-    overflow: visible;
-    text-overflow: clip;
-    font-size: 15px;
-    padding: 8px 0 0;
-  }
-  .ant-card-extra { margin-inline-start: 0; padding: 4px 0; }
-  .ant-card-extra .ant-space { flex-wrap: wrap; width: 100%; }
-  .ant-card-extra .ant-space-item { max-width: 100%; }
-
-  /* Descriptions não podem estourar a largura do cartão */
-  .ant-descriptions .ant-descriptions-view > table { table-layout: fixed !important; width: 100% !important; }
-  .ant-descriptions-item-content { word-break: break-word; }
-  .ant-descriptions-item-content .ant-space { flex-wrap: wrap; }
-  .ant-descriptions-item-content .ant-tag { white-space: normal; height: auto; max-width: 100%; }
-  .ant-card-body { padding: 12px; }
-
-  .ant-btn { min-height: 40px; }
-  .ant-btn.ant-btn-icon-only { min-width: 44px; min-height: 44px; }
-  .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker {
-    min-height: 42px;
+/* Evita o zoom automático do iOS ao focar campos */
+@media (max-width: 599px) {
+  .MuiInputBase-input,
+  .MuiSelect-select {
+    font-size: 16px !important;
   }
 
-  .ant-drawer-content-wrapper { max-width: 100vw !important; }
-  .ant-modal { max-width: calc(100vw - 16px); margin: 8px auto; top: 16px; }
-  .ant-modal-body { max-height: calc(100vh - 180px); overflow-y: auto; }
-  .ant-pagination { flex-wrap: wrap; row-gap: 8px; }
-  .ant-steps { overflow-x: auto; }
-
-  /* Filtros e ações ocupam a largura toda, sem larguras fixas */
-  .filtros-responsivos { width: 100%; }
-  .filtros-responsivos > .ant-space-item { flex: 1 1 100%; width: 100%; }
-  .filtros-responsivos .ant-input-search,
-  .filtros-responsivos .ant-select,
-  .filtros-responsivos .ant-picker,
-  .filtros-responsivos .ant-btn { width: 100% !important; }
-
-  .ant-statistic-content { font-size: 22px !important; word-break: break-word; }
-  .ant-statistic-content-suffix { font-size: 14px !important; margin-inline-start: 2px; }
-}
-
-@media (max-width: 991px) {
-  .app-header .app-header-nome { display: none; }
-}
-
-@media (max-width: 420px) {
-  .app-header .app-header-usuario .ant-tag { display: none; }
+  .MuiIconButton-root {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }

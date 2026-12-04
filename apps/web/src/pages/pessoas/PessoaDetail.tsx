@@ -1,10 +1,25 @@
 import { useState } from 'react';
 import {
-  App as AntApp, Button, Card, DatePicker, Descriptions, Modal,
-  Radio, Select, Space, Tag, Upload, Typography,
-} from 'antd';
-import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
-import type { UploadFile } from 'antd';
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  MenuItem,
+  Radio,
+  RadioGroup,
+  TextField,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import DownloadIcon from '@mui/icons-material/DownloadOutlined';
+import UploadIcon from '@mui/icons-material/UploadFileOutlined';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { DocumentosApi, PessoasApi } from '../../api/endpoints';
@@ -12,15 +27,12 @@ import { apiError } from '../../api/client';
 import type { ChecklistItem, Documento, DocumentoStatus, DocumentoTipo } from '../../api/types';
 import { DOC_STATUS, DOC_TIPO, docStatusColor, dt, dtHora, papeisLabel, TIPO_PESSOA } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import PageCard from '../../ui/PageCard';
 import TabelaResponsiva from '../../components/TabelaResponsiva';
+import { useToast } from '../../ui/Toast';
 
-function AnaliseModal({
-  documento, onClose,
-}: {
-  documento: Documento | null;
-  onClose: () => void;
-}) {
-  const { message } = AntApp.useApp();
+function AnaliseModal({ documento, onClose }: { documento: Documento | null; onClose: () => void }) {
+  const toast = useToast();
   const qc = useQueryClient();
   const [status, setStatus] = useState<DocumentoStatus>('aprovado');
   const [observacao, setObservacao] = useState('');
@@ -28,46 +40,50 @@ function AnaliseModal({
   const analisar = useMutation({
     mutationFn: () => DocumentosApi.analisar(documento!.id, status, observacao || null),
     onSuccess: (doc) => {
-      message.success(`Documento ${DOC_STATUS[doc.status].toLowerCase()}.`);
+      toast.success(`Documento ${DOC_STATUS[doc.status].toLowerCase()}.`);
       qc.invalidateQueries({ queryKey: ['pessoa'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       onClose();
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   return (
-    <Modal
-      open={!!documento}
-      title={`Análise — ${documento ? DOC_TIPO[documento.tipo] : ''}`}
-      onCancel={onClose}
-      onOk={() => analisar.mutate()}
-      confirmLoading={analisar.isPending}
-      okText="Registrar análise"
-    >
-      {documento && (
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Typography.Text>Arquivo: <strong>{documento.nomeArquivoOriginal}</strong> ({Math.round(documento.tamanhoBytes / 1024)} KB)</Typography.Text>
-          <Radio.Group value={status} onChange={(e) => setStatus(e.target.value)}>
-            <Radio value="aprovado">Aprovar</Radio>
-            <Radio value="rejeitado">Rejeitar</Radio>
-          </Radio.Group>
-          <Select
-            value={observacao}
-            onChange={setObservacao}
-            style={{ width: '100%' }}
-            placeholder="Observação (opcional)"
-            allowClear
-            options={[
-              { value: 'Documento legível e válido.', label: 'Documento legível e válido.' },
-              { value: 'Ilegível — reenviar em melhor qualidade.', label: 'Ilegível — reenviar em melhor qualidade.' },
-              { value: 'Fora da validade — reenviar atualizado.', label: 'Fora da validade — reenviar atualizado.' },
-              { value: 'Dados não conferem com o cadastro.', label: 'Dados não conferem com o cadastro.' },
-            ]}
-          />
-        </Space>
-      )}
-    </Modal>
+    <Dialog open={!!documento} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Análise — {documento ? DOC_TIPO[documento.tipo] : ''}</DialogTitle>
+      <DialogContent>
+        {documento && (
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Typography variant="body2">
+              Arquivo: <strong>{documento.nomeArquivoOriginal}</strong> ({Math.round(documento.tamanhoBytes / 1024)} KB)
+            </Typography>
+            <FormControl>
+              <FormLabel>Resultado</FormLabel>
+              <RadioGroup row value={status} onChange={(e) => setStatus(e.target.value as DocumentoStatus)}>
+                <FormControlLabel value="aprovado" control={<Radio />} label="Aprovar" />
+                <FormControlLabel value="rejeitado" control={<Radio />} label="Rejeitar" />
+              </RadioGroup>
+            </FormControl>
+            <TextField
+              select label="Observação (opcional)" value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            >
+              <MenuItem value="">—</MenuItem>
+              <MenuItem value="Documento legível e válido.">Documento legível e válido.</MenuItem>
+              <MenuItem value="Ilegível — reenviar em melhor qualidade.">Ilegível — reenviar em melhor qualidade.</MenuItem>
+              <MenuItem value="Fora da validade — reenviar atualizado.">Fora da validade — reenviar atualizado.</MenuItem>
+              <MenuItem value="Dados não conferem com o cadastro.">Dados não conferem com o cadastro.</MenuItem>
+            </TextField>
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancelar</Button>
+        <Button variant="contained" onClick={() => analisar.mutate()} disabled={analisar.isPending}>
+          Registrar análise
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -78,66 +94,69 @@ function UploadModal({
   tipoInicial: DocumentoTipo | null;
   onClose: () => void;
 }) {
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const qc = useQueryClient();
   const [tipo, setTipo] = useState<DocumentoTipo | undefined>(tipoInicial ?? undefined);
-  const [validade, setValidade] = useState<string | null>(null);
+  const [validade, setValidade] = useState<dayjs.Dayjs | null>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
-  const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [nomeArquivo, setNomeArquivo] = useState('');
 
   const enviar = useMutation({
-    mutationFn: () =>
-      DocumentosApi.enviar(pessoaId, tipo!, validade, arquivo!).then(() => undefined),
+    mutationFn: () => DocumentosApi.enviar(pessoaId, tipo!, validade ? validade.format('YYYY-MM-DD') : null, arquivo!).then(() => undefined),
     onSuccess: () => {
-      message.success('Documento enviado para análise.');
+      toast.success('Documento enviado para análise.');
       qc.invalidateQueries({ queryKey: ['pessoa'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       onClose();
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   return (
-    <Modal
-      open
-      title="Enviar documento"
-      onCancel={onClose}
-      onOk={() => enviar.mutate()}
-      confirmLoading={enviar.isPending}
-      okText="Enviar"
-      okButtonProps={{ disabled: !tipo || !arquivo }}
-    >
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
-        <Select
-          value={tipo}
-          onChange={setTipo}
-          style={{ width: '100%' }}
-          placeholder="Tipo de documento"
-          options={Object.entries(DOC_TIPO).map(([v, l]) => ({ value: v, label: l }))}
-        />
-        <DatePicker
-          style={{ width: '100%' }}
-          placeholder="Validade (comprovantes)"
-          onChange={(d) => setValidade(d ? d.format('YYYY-MM-DD') : null)}
-        />
-        <Upload
-          accept=".pdf,.jpg,.jpeg,.png"
-          maxCount={1}
-          fileList={fileList}
-          beforeUpload={(f) => { setArquivo(f); setFileList([{ uid: '-1', name: f.name, status: 'done' }]); return false; }}
-          onRemove={() => { setArquivo(null); setFileList([]); }}
-        >
-          <Button icon={<UploadOutlined />}>Selecionar arquivo (PDF/JPG/PNG, até 15 MB)</Button>
-        </Upload>
-      </Space>
-    </Modal>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Enviar documento</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ mt: 1 }}>
+          <TextField select label="Tipo de documento" value={tipo ?? ''} onChange={(e) => setTipo(e.target.value as DocumentoTipo)}>
+            <MenuItem value="">—</MenuItem>
+            {Object.entries(DOC_TIPO).map(([v, l]) => <MenuItem key={v} value={v}>{l}</MenuItem>)}
+          </TextField>
+          <DatePicker
+            label="Validade (comprovantes)"
+            value={validade}
+            onChange={setValidade}
+            slotProps={{ textField: { size: 'small', fullWidth: true } }}
+          />
+          <Button component="label" variant="outlined" startIcon={<UploadIcon />} sx={{ alignSelf: 'flex-start' }}>
+            Selecionar arquivo (PDF/JPG/PNG, até 15 MB)
+            <input
+              hidden
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setArquivo(f);
+                setNomeArquivo(f?.name ?? '');
+              }}
+            />
+          </Button>
+          {nomeArquivo && <Typography variant="caption" color="text.secondary">{nomeArquivo}</Typography>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancelar</Button>
+        <Button variant="contained" onClick={() => enviar.mutate()} disabled={!tipo || !arquivo || enviar.isPending}>
+          Enviar
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
 export default function PessoaDetail() {
   const { id } = useParams<{ id: string }>();
   const { hasRole } = useAuth();
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const [analise, setAnalise] = useState<Documento | null>(null);
   const [uploadAberto, setUploadAberto] = useState(false);
   const [uploadTipo, setUploadTipo] = useState<DocumentoTipo | null>(null);
@@ -150,10 +169,10 @@ export default function PessoaDetail() {
   const podeAnalisar = hasRole('Admin', 'Corretor');
   const baixarDoc = useMutation({
     mutationFn: (docId: number) => DocumentosApi.baixar(docId),
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
-  if (!pessoa) return <Card loading />;
+  if (!pessoa) return <PageCard><Typography>Carregando…</Typography></PageCard>;
 
   const abrirUpload = (tipo: DocumentoTipo | null) => {
     setUploadTipo(tipo);
@@ -161,97 +180,113 @@ export default function PessoaDetail() {
   };
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="large">
-      <Card
-        title={
-          <Space>
-            {pessoa.nome}
-            {papelTag(pessoa.papeis)}
-            {pessoa.pendencias > 0 && <Tag color="red">{pessoa.pendencias} pendência(s) documental(is)</Tag>}
-          </Space>
+    <Stack spacing={3}>
+      <PageCard
+        titulo={
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            <span>{pessoa.nome}</span>
+            <Chip size="small" color="info" label={papeisLabel(pessoa.papeis)} />
+            {pessoa.pendencias > 0 && <Chip size="small" color="error" label={`${pessoa.pendencias} pendência(s) documental(is)`} />}
+          </Stack>
         }
-        extra={podeAnalisar && <Button type="primary" icon={<UploadOutlined />} onClick={() => abrirUpload(null)}>Enviar documento</Button>}
+        extra={podeAnalisar && (
+          <Button variant="contained" startIcon={<UploadIcon />} onClick={() => abrirUpload(null)}>
+            Enviar documento
+          </Button>
+        )}
       >
-        <Descriptions size="small" column={{ xs: 1, md: 3 }}>
-          <Descriptions.Item label="Tipo">{TIPO_PESSOA[pessoa.tipoPessoa]}</Descriptions.Item>
-          <Descriptions.Item label="Documento">{pessoa.cpfCnpj ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="RG">{pessoa.rg ?? '—'} {pessoa.orgaoEmissor ?? ''}</Descriptions.Item>
-          <Descriptions.Item label="E-mail">{pessoa.email ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="Telefone">{pessoa.telefone ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="Profissão">{pessoa.profissao ?? '—'}</Descriptions.Item>
-          <Descriptions.Item label="Endereço" span={3}>
-            {pessoa.enderecoLogradouro
-              ? `${pessoa.enderecoLogradouro}, ${pessoa.enderecoNumero ?? 's/n'}${pessoa.enderecoComplemento ? ` — ${pessoa.enderecoComplemento}` : ''}, ${pessoa.enderecoBairro ?? ''}, ${pessoa.enderecoCidade ?? ''}/${pessoa.enderecoUf ?? ''} — CEP ${pessoa.enderecoCep ?? ''}`
-              : '—'}
-          </Descriptions.Item>
-          {pessoa.observacoes && <Descriptions.Item label="Observações" span={3}>{pessoa.observacoes}</Descriptions.Item>}
-        </Descriptions>
-      </Card>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
+          {[
+            ['Tipo', TIPO_PESSOA[pessoa.tipoPessoa]],
+            ['Documento', pessoa.cpfCnpj ?? '—'],
+            ['RG', `${pessoa.rg ?? '—'} ${pessoa.orgaoEmissor ?? ''}`],
+            ['E-mail', pessoa.email ?? '—'],
+            ['Telefone', pessoa.telefone ?? '—'],
+            ['Profissão', pessoa.profissao ?? '—'],
+          ].map(([rotulo, valor]) => (
+            <Box key={rotulo}>
+              <Typography variant="caption" color="text.secondary">{rotulo}</Typography>
+              <Typography variant="body2">{valor}</Typography>
+            </Box>
+          ))}
+          <Box sx={{ gridColumn: { xs: 'span 1', md: 'span 3' } }}>
+            <Typography variant="caption" color="text.secondary">Endereço</Typography>
+            <Typography variant="body2">
+              {pessoa.enderecoLogradouro
+                ? `${pessoa.enderecoLogradouro}, ${pessoa.enderecoNumero ?? 's/n'}${pessoa.enderecoComplemento ? ` — ${pessoa.enderecoComplemento}` : ''}, ${pessoa.enderecoBairro ?? ''}, ${pessoa.enderecoCidade ?? ''}/${pessoa.enderecoUf ?? ''} — CEP ${pessoa.enderecoCep ?? ''}`
+                : '—'}
+            </Typography>
+          </Box>
+          {pessoa.observacoes && (
+            <Box sx={{ gridColumn: { xs: 'span 1', md: 'span 3' } }}>
+              <Typography variant="caption" color="text.secondary">Observações</Typography>
+              <Typography variant="body2">{pessoa.observacoes}</Typography>
+            </Box>
+          )}
+        </Box>
+      </PageCard>
 
       {checklist && (
-        <Card
-          title="Análise cadastral — checklist"
-          size="small"
-          extra={<Typography.Text type="secondary">RG ou CNH: um dos dois basta para identificação</Typography.Text>}
+        <PageCard
+          titulo="Análise cadastral — checklist"
+          extra={<Typography variant="caption" color="text.secondary">RG ou CNH: um dos dois basta para identificação</Typography>}
         >
           <TabelaResponsiva
             rowKey="tipo"
             dados={checklist.itens}
             tituloCartao={(r) => (
-              <Space size={6} wrap>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                 <span>{DOC_TIPO[r.tipo]}</span>
-                {r.exigido && <Tag>exigido</Tag>}
-              </Space>
+                {r.exigido && <Chip size="small" label="exigido" />}
+              </Stack>
             )}
             colunas={[
               {
                 title: 'Documento', dataIndex: 'tipo',
-                render: (t: DocumentoTipo, r) => (
-                  <Space>
+                render: (t: DocumentoTipo, r: ChecklistItem) => (
+                  <Stack direction="row" spacing={1} alignItems="center">
                     {DOC_TIPO[t]}
-                    {r.exigido && <Tag>exigido</Tag>}
-                  </Space>
+                    {r.exigido && <Chip size="small" label="exigido" />}
+                  </Stack>
                 ),
               },
               {
                 title: 'Situação', dataIndex: 'status',
                 render: (s: DocumentoStatus | null) =>
-                  s ? <Tag color={docStatusColor(s)}>{DOC_STATUS[s]}</Tag> : <Tag>nenhum envio</Tag>,
+                  s ? <Chip size="small" label={DOC_STATUS[s]} color={docStatusColor(s)} /> : <Chip size="small" label="nenhum envio" />,
               },
               { title: 'Validade', dataIndex: 'validade', render: (v: string | null) => (v ? dt(v) : '—') },
               {
                 title: 'Pendente', dataIndex: 'pendente',
-                render: (p: boolean) => (p ? <Tag color="red">bloqueia contrato</Tag> : <Tag color="green">OK</Tag>),
+                render: (p: boolean) => (p ? <Chip size="small" color="error" label="bloqueia contrato" /> : <Chip size="small" color="success" label="OK" />),
               },
               {
                 title: 'Ações',
                 render: (_: unknown, r: ChecklistItem) => (
-                  <Space>
-                    <a onClick={() => abrirUpload(r.tipo)}>enviar novo</a>
-                    {r.documentoId && (
-                      <a onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</a>
-                    )}
-                  </Space>
+                  <Stack direction="row" spacing={1}>
+                    <Button size="small" onClick={() => abrirUpload(r.tipo)}>enviar novo</Button>
+                    {r.documentoId && <Button size="small" onClick={() => baixarDoc.mutate(r.documentoId!)}>abrir</Button>}
+                  </Stack>
                 ),
               },
             ]}
           />
-        </Card>
+        </PageCard>
       )}
 
-      <Card title="Histórico de documentos" size="small">
+      <PageCard titulo="Histórico de documentos">
         <TabelaResponsiva
           rowKey="id"
           dados={documentos ?? []}
           tituloCartao={(d) => (
-            <Space size={6} wrap>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
               <span>{DOC_TIPO[d.tipo]}</span>
-              <Tag color={docStatusColor(d.status)}>{DOC_STATUS[d.status]}</Tag>
-            </Space>
+              <Chip size="small" label={DOC_STATUS[d.status]} color={docStatusColor(d.status)} />
+            </Stack>
           )}
           colunas={[
             { title: 'Tipo', dataIndex: 'tipo', render: (t: DocumentoTipo) => DOC_TIPO[t] },
-            { title: 'Status', dataIndex: 'status', render: (s: DocumentoStatus) => <Tag color={docStatusColor(s)}>{DOC_STATUS[s]}</Tag> },
+            { title: 'Status', dataIndex: 'status', render: (s: DocumentoStatus) => <Chip size="small" label={DOC_STATUS[s]} color={docStatusColor(s)} /> },
             { title: 'Arquivo', dataIndex: 'nomeArquivoOriginal' },
             { title: 'Enviado', dataIndex: 'enviadoEm', render: dtHora },
             { title: 'Analisado', dataIndex: 'analisadoEm', render: (v, r) => (v ? `${dtHora(v)} — ${r.analisadoPorNome ?? ''}` : '—') },
@@ -259,24 +294,20 @@ export default function PessoaDetail() {
             {
               title: 'Ações',
               render: (_: unknown, d: Documento) => (
-                <Space>
-                  <a onClick={() => baixarDoc.mutate(d.id)}><DownloadOutlined /> abrir</a>
-                  {podeAnalisar && d.status !== 'aprovado' && <a onClick={() => setAnalise(d)}>analisar</a>}
-                </Space>
+                <Stack direction="row" spacing={1}>
+                  <Button size="small" startIcon={<DownloadIcon />} onClick={() => baixarDoc.mutate(d.id)}>abrir</Button>
+                  {podeAnalisar && d.status !== 'aprovado' && <Button size="small" onClick={() => setAnalise(d)}>analisar</Button>}
+                </Stack>
               ),
             },
           ]}
         />
-      </Card>
+      </PageCard>
 
       <AnaliseModal documento={analise} onClose={() => setAnalise(null)} />
       {uploadAberto && (
         <UploadModal pessoaId={pessoaId} tipoInicial={uploadTipo} onClose={() => setUploadAberto(false)} />
       )}
-    </Space>
+    </Stack>
   );
-}
-
-function papelTag(papeis: string) {
-  return <Tag color="blue">{papeisLabel(papeis)}</Tag>;
 }

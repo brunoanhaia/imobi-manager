@@ -1,60 +1,89 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Drawer, Form, Input, Modal, Select, Space, Switch, Tag } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import {
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  FormControlLabel,
+  Switch,
+  TextField,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import AddIcon from '@mui/icons-material/Add';
+import { Controller, useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UsuariosApi } from '../../api/endpoints';
 import { apiError } from '../../api/client';
 import type { Usuario } from '../../api/types';
 import { ROLE_LABEL, dtHora } from '../../utils/format';
 import TabelaResponsiva from '../../components/TabelaResponsiva';
+import PageCard from '../../ui/PageCard';
+import { useToast } from '../../ui/Toast';
+import { CampoSelect, CampoTexto } from '../../ui/fields';
 
 const ROLES = ['Admin', 'Corretor', 'Financeiro'] as const;
 
+interface FormValues {
+  nome: string;
+  email: string;
+  senha?: string;
+  role: string;
+  ativo: boolean;
+}
+
 export default function UsuarioList() {
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const qc = useQueryClient();
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [editando, setEditando] = useState<Usuario | null>(null);
   const [senhaModal, setSenhaModal] = useState<Usuario | null>(null);
-  const [form] = Form.useForm();
-  const [senhaForm] = Form.useForm();
+  const { control, handleSubmit, reset } = useForm<FormValues>({
+    defaultValues: { nome: '', email: '', senha: '', role: 'Corretor', ativo: true },
+  });
+  const senhaForm = useForm<{ novaSenha: string }>({ defaultValues: { novaSenha: '' } });
 
   const { data, isLoading } = useQuery({ queryKey: ['usuarios'], queryFn: UsuariosApi.listar });
 
   const salvar = useMutation({
-    mutationFn: (values: { nome: string; email: string; senha?: string; role: string; ativo: boolean }) =>
+    mutationFn: (values: FormValues) =>
       editando
         ? UsuariosApi.atualizar(editando.id, { nome: values.nome, role: values.role, ativo: values.ativo })
         : UsuariosApi.criar({ nome: values.nome, email: values.email, senha: values.senha!, role: values.role }),
     onSuccess: () => {
-      message.success('Usuário salvo.');
+      toast.success('Usuário salvo.');
       qc.invalidateQueries({ queryKey: ['usuarios'] });
       setDrawerAberto(false);
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const trocarSenha = useMutation({
     mutationFn: (v: { novaSenha: string }) => UsuariosApi.trocarSenha(senhaModal!.id, v.novaSenha),
     onSuccess: () => {
-      message.success('Senha alterada.');
+      toast.success('Senha alterada.');
       setSenhaModal(null);
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const abrirForm = (u: Usuario | null) => {
     setEditando(u);
-    form.resetFields();
-    if (u) form.setFieldsValue({ nome: u.nome, email: u.email, role: u.role, ativo: u.ativo });
+    reset(u
+      ? { nome: u.nome, email: u.email, role: u.role, ativo: u.ativo, senha: '' }
+      : { nome: '', email: '', senha: '', role: 'Corretor', ativo: true });
     setDrawerAberto(true);
   };
 
   return (
-    <Card
-      title="Usuários do sistema"
+    <PageCard
+      titulo="Usuários do sistema"
       extra={
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => abrirForm(null)}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => abrirForm(null)}>
           Novo usuário
         </Button>
       }
@@ -64,78 +93,127 @@ export default function UsuarioList() {
         carregando={isLoading}
         dados={data ?? []}
         tituloCartao={(u) => (
-          <Space size={6} wrap>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
             <span>{u.nome}</span>
-            <Tag color={u.role === 'Admin' ? 'geekblue' : u.role === 'Financeiro' ? 'green' : 'blue'}>{ROLE_LABEL[u.role]}</Tag>
-          </Space>
+            <Chip
+              size="small"
+              label={ROLE_LABEL[u.role]}
+              color={u.role === 'Admin' ? 'primary' : u.role === 'Financeiro' ? 'success' : 'info'}
+            />
+          </Stack>
         )}
         colunas={[
           { title: 'Nome', dataIndex: 'nome' },
           { title: 'E-mail', dataIndex: 'email' },
           {
             title: 'Perfil', dataIndex: 'role',
-            render: (r: string) => <Tag color={r === 'Admin' ? 'geekblue' : r === 'Financeiro' ? 'green' : 'blue'}>{ROLE_LABEL[r]}</Tag>,
+            render: (r: string) => (
+              <Chip
+                size="small"
+                label={ROLE_LABEL[r]}
+                color={r === 'Admin' ? 'primary' : r === 'Financeiro' ? 'success' : 'info'}
+              />
+            ),
           },
-          { title: 'Ativo', dataIndex: 'ativo', render: (a: boolean) => (a ? <Tag color="green">sim</Tag> : <Tag color="red">não</Tag>) },
+          { title: 'Ativo', dataIndex: 'ativo', render: (a: boolean) => (a ? <Chip size="small" label="sim" color="success" /> : <Chip size="small" label="não" color="error" />) },
           { title: 'Criado em', dataIndex: 'criadoEm', render: dtHora },
           {
             title: 'Ações',
             render: (_: unknown, u: Usuario) => (
-              <Space>
-                <a onClick={() => abrirForm(u)}>editar</a>
-                <a onClick={() => setSenhaModal(u)}>alterar senha</a>
-              </Space>
+              <Stack direction="row" spacing={1}>
+                <Button size="small" onClick={() => abrirForm(u)}>editar</Button>
+                <Button size="small" onClick={() => { senhaForm.reset({ novaSenha: '' }); setSenhaModal(u); }}>
+                  alterar senha
+                </Button>
+              </Stack>
             ),
           },
         ]}
       />
 
       <Drawer
-        title={editando ? `Editar — ${editando.nome}` : 'Novo usuário'}
+        anchor="right"
         open={drawerAberto}
         onClose={() => setDrawerAberto(false)}
-        width={420}
-        destroyOnClose
+        slotProps={{ paper: { sx: { width: { xs: '100%', sm: 440 } } } }}
       >
-        <Form form={form} layout="vertical" onFinish={(v) => salvar.mutate(v)}>
-          <Form.Item name="nome" label="Nome" rules={[{ required: true, message: 'Obrigatório' }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="email" label="E-mail" rules={[{ required: true, type: 'email', message: 'Informe um e-mail válido' }]}>
-            <Input disabled={!!editando} />
-          </Form.Item>
-          {!editando && (
-            <Form.Item name="senha" label="Senha" rules={[{ required: true, message: 'Obrigatório' }, { min: 8, message: 'Mínimo de 8 caracteres' }]}>
-              <Input.Password />
-            </Form.Item>
-          )}
-          <Form.Item name="role" label="Perfil" rules={[{ required: true }]} initialValue="Corretor">
-            <Select options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
-          </Form.Item>
-          <Form.Item name="ativo" label="Ativo" valuePropName="checked" initialValue={true}>
-            <Switch />
-          </Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={salvar.isPending}>Salvar</Button>
-            <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
-          </Space>
-        </Form>
+        <Box sx={{ p: { xs: 2, sm: 3 } }}>
+          <Typography variant="h6">{editando ? `Editar — ${editando.nome}` : 'Novo usuário'}</Typography>
+          <Divider sx={{ my: 2 }} />
+          <Stack component="form" spacing={2} onSubmit={handleSubmit((v) => salvar.mutate(v))}>
+            <CampoTexto control={control} name="nome" label="Nome" rules={{ required: 'Obrigatório' }} />
+            <CampoTexto
+              control={control}
+              name="email"
+              label="E-mail"
+              type="email"
+              autoComplete="email"
+              disabled={!!editando}
+              rules={{
+                required: 'Informe um e-mail válido',
+                pattern: { value: /^\S+@\S+\.\S+$/, message: 'Informe um e-mail válido' },
+              }}
+            />
+            {!editando && (
+              <CampoTexto
+                control={control}
+                name="senha"
+                label="Senha"
+                type="password"
+                rules={{ required: 'Obrigatório', minLength: { value: 8, message: 'Mínimo de 8 caracteres' } }}
+              />
+            )}
+            <CampoSelect
+              control={control}
+              name="role"
+              label="Perfil"
+              rules={{ required: 'Obrigatório' }}
+              options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+            />
+            <Controller
+              control={control}
+              name="ativo"
+              render={({ field }) => (
+                <FormControlLabel
+                  control={<Switch checked={!!field.value} onChange={(e) => field.onChange(e.target.checked)} />}
+                  label="Ativo"
+                />
+              )}
+            />
+            <Stack direction="row" spacing={1}>
+              <Button type="submit" variant="contained" disabled={salvar.isPending}>
+                {salvar.isPending ? 'Salvando…' : 'Salvar'}
+              </Button>
+              <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Drawer>
 
-      <Modal
-        open={!!senhaModal}
-        title={`Alterar senha — ${senhaModal?.nome ?? ''}`}
-        onCancel={() => setSenhaModal(null)}
-        onOk={() => senhaForm.submit()}
-        confirmLoading={trocarSenha.isPending}
-        okText="Alterar"
-      >
-        <Form form={senhaForm} layout="vertical" onFinish={(v) => trocarSenha.mutate(v)}>
-          <Form.Item name="novaSenha" label="Nova senha" rules={[{ required: true, message: 'Obrigatório' }, { min: 8, message: 'Mínimo de 8 caracteres' }]}>
-            <Input.Password />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </Card>
+      <Dialog open={!!senhaModal} onClose={() => setSenhaModal(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Alterar senha — {senhaModal?.nome}</DialogTitle>
+        <DialogContent>
+          <Box component="form" onSubmit={senhaForm.handleSubmit((v) => trocarSenha.mutate(v))} sx={{ mt: 1 }}>
+            <TextField
+              label="Nova senha"
+              type="password"
+              autoComplete="new-password"
+              error={!!senhaForm.formState.errors.novaSenha}
+              helperText={senhaForm.formState.errors.novaSenha?.message}
+              {...senhaForm.register('novaSenha', {
+                required: 'Obrigatório',
+                minLength: { value: 8, message: 'Mínimo de 8 caracteres' },
+              })}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSenhaModal(null)}>Cancelar</Button>
+          <Button variant="contained" disabled={trocarSenha.isPending} onClick={() => senhaForm.handleSubmit((v) => trocarSenha.mutate(v))()}>
+            Alterar
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </PageCard>
   );
 }

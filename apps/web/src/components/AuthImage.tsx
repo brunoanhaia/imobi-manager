@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Image } from 'antd';
 import { ImoveisApi } from '../api/endpoints';
 
 /** Imagem carregada via axios (Bearer token) — <img src> não envia headers. */
-export default function AuthImage({ fotoId, style }: { fotoId: number; style?: React.CSSProperties }) {
+export default function AuthImage({ fotoId, style, alt }: { fotoId: number; style?: React.CSSProperties; alt?: string }) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -23,5 +22,5 @@ export default function AuthImage({ fotoId, style }: { fotoId: number; style?: R
   if (!url) {
     return <div style={{ ...style, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: 12 }}>carregando…</div>;
   }
-  return <Image src={url} style={style} />;
+  return <img src={url} style={style} alt={alt ?? 'Foto do imóvel'} />;
 }

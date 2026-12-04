@@ -120,30 +120,33 @@ export const LEAD_STATUS: Record<string, string> = {
   perdido: 'Perdido',
 };
 
-export const leadStatusColor = (status: string) =>
+/** Cores aceitas pelo Chip do MUI (substituem os nomes do antd). */
+export type ChipColor = 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
+
+export const leadStatusColor = (status: string): ChipColor =>
   ({
-    novo: 'gold',
-    emAtendimento: 'processing',
-    visitaAgendada: 'cyan',
-    convertido: 'green',
+    novo: 'warning',
+    emAtendimento: 'info',
+    visitaAgendada: 'info',
+    convertido: 'success',
     perdido: 'default',
-  })[status] ?? 'default';
+  } as Record<string, ChipColor>)[status] ?? 'default';
 
-export const leadOrigemColor = (origem: string) =>
+export const leadOrigemColor = (origem: string): ChipColor =>
   ({
-    site: 'blue',
-    zap: 'geekblue',
-    vivaReal: 'orange',
-    olx: 'volcano',
+    site: 'info',
+    zap: 'primary',
+    vivaReal: 'warning',
+    olx: 'secondary',
     manual: 'default',
-  })[origem] ?? 'default';
+  } as Record<string, ChipColor>)[origem] ?? 'default';
 
-/** Status de tag colorida por situação de mensalidade. */
-export const statusColor = (status: MensalidadeStatus) =>
-  ({ pendente: 'blue', pago: 'green', atrasado: 'red', cancelada: 'default' })[status];
+/** Status de chip por situação de mensalidade. */
+export const statusColor = (status: MensalidadeStatus): ChipColor =>
+  ({ pendente: 'info', pago: 'success', atrasado: 'error', cancelada: 'default' } as Record<MensalidadeStatus, ChipColor>)[status];
 
-export const docStatusColor = (status: DocumentoStatus) =>
-  ({ emAnalise: 'gold', aprovado: 'green', rejeitado: 'red' })[status];
+export const docStatusColor = (status: DocumentoStatus): ChipColor =>
+  ({ emAnalise: 'warning', aprovado: 'success', rejeitado: 'error' } as Record<DocumentoStatus, ChipColor>)[status];
 
-export const contratoStatusColor = (status: ContratoStatus) =>
-  ({ ativo: 'green', encerrado: 'default', rescindido: 'red' })[status];
+export const contratoStatusColor = (status: ContratoStatus): ChipColor =>
+  ({ ativo: 'success', encerrado: 'default', rescindido: 'error' } as Record<ContratoStatus, ChipColor>)[status];

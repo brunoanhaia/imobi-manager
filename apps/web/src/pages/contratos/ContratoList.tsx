@@ -1,12 +1,19 @@
 import { useState } from 'react';
-import { Button, Card, Select, Space, Tag } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import {
+  Button,
+  Chip,
+  MenuItem,
+  TextField,
+} from '@mui/material';
+import { Stack } from '../../ui/layout';
+import AddIcon from '@mui/icons-material/Add';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { ContratosApi } from '../../api/endpoints';
 import type { ContratoStatus } from '../../api/types';
 import { brl, CONTRATO_STATUS, contratoStatusColor, dt } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
+import PageCard from '../../ui/PageCard';
 import TabelaResponsiva from '../../components/TabelaResponsiva';
 
 export default function ContratoList() {
@@ -25,29 +32,30 @@ export default function ContratoList() {
   const podeCriar = hasRole('Admin', 'Corretor');
 
   return (
-    <Card
-      title="Contratos de locação"
+    <PageCard
+      titulo="Contratos de locação"
       extra={
         podeCriar && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/contratos/novo')}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/contratos/novo')}>
             Novo contrato
           </Button>
         )
       }
     >
-      <Space className="filtros-responsivos" style={{ marginBottom: 16 }}>
-        <Select
-          placeholder="Status"
-          allowClear
-          style={{ width: 160 }}
-          value={status}
-          onChange={(v) => { setPagina(1); setStatus(v); }}
-          options={[
-            { value: 'todos', label: 'Todos' },
-            ...Object.entries(CONTRATO_STATUS).map(([v, l]) => ({ value: v, label: l })),
-          ]}
-        />
-      </Space>
+      <Stack sx={{ mb: 2 }}>
+        <TextField
+          select
+          label="Status"
+          value={status ?? ''}
+          onChange={(e) => { setPagina(1); setStatus(e.target.value || undefined); }}
+          sx={{ width: { xs: '100%', sm: 200 } }}
+        >
+          <MenuItem value="">Todos</MenuItem>
+          {Object.entries(CONTRATO_STATUS).map(([v, l]) => (
+            <MenuItem key={v} value={v}>{l}</MenuItem>
+          ))}
+        </TextField>
+      </Stack>
 
       <TabelaResponsiva
         rowKey="id"
@@ -62,14 +70,14 @@ export default function ContratoList() {
         }}
         onRowClick={(r) => navigate(`/contratos/${r.id}`)}
         tituloCartao={(r) => (
-          <Space size={6} wrap>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
             <Link to={`/contratos/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.numero}</Link>
-            <Tag color={contratoStatusColor(r.status)}>{CONTRATO_STATUS[r.status]}</Tag>
-          </Space>
+            <Chip size="small" label={CONTRATO_STATUS[r.status]} color={contratoStatusColor(r.status)} />
+          </Stack>
         )}
         colunas={[
           { title: 'Número', dataIndex: 'numero', render: (n, r) => <Link to={`/contratos/${r.id}`}>{n}</Link> },
-          { title: 'Status', dataIndex: 'status', render: (s: ContratoStatus) => <Tag color={contratoStatusColor(s)}>{CONTRATO_STATUS[s]}</Tag> },
+          { title: 'Status', dataIndex: 'status', render: (s: ContratoStatus) => <Chip size="small" label={CONTRATO_STATUS[s]} color={contratoStatusColor(s)} /> },
           { title: 'Imóvel', dataIndex: 'imovelEndereco' },
           { title: 'Locatário', dataIndex: 'locatarioNome' },
           { title: 'Início', dataIndex: 'dataInicio', render: dt },
@@ -79,6 +87,6 @@ export default function ContratoList() {
           { title: 'Pendentes', dataIndex: 'mensalidadesPendentes' },
         ]}
       />
-    </Card>
+    </PageCard>
   );
 }

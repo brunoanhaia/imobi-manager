@@ -1,6 +1,23 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Checkbox, Col, Drawer, Form, Input, Row, Select, Space, Tag, Typography } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import {
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  Divider,
+  Drawer,
+  FormControl,
+  FormControlLabel,
+  FormHelperText,
+  FormLabel,
+  MenuItem,
+  TextField,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import AddIcon from '@mui/icons-material/Add';
+import SearchIcon from '@mui/icons-material/Search';
+import InputAdornment from '@mui/material/InputAdornment';
+import { Controller, useForm } from 'react-hook-form';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { PessoasApi } from '../../api/endpoints';
@@ -9,6 +26,9 @@ import type { PessoaInput, PessoaResumo } from '../../api/types';
 import { papeisLabel, TIPO_PESSOA } from '../../utils/format';
 import { useAuth } from '../../auth/AuthContext';
 import TabelaResponsiva from '../../components/TabelaResponsiva';
+import PageCard from '../../ui/PageCard';
+import { useToast } from '../../ui/Toast';
+import { CampoSelect, CampoTexto } from '../../ui/fields';
 
 const PAPEL_OPTIONS = [
   { value: 'proprietario', label: 'Proprietário' },
@@ -17,9 +37,34 @@ const PAPEL_OPTIONS = [
   { value: 'corretor', label: 'Corretor' },
 ];
 
+type FormValues = PessoaInput & { papeisList: string[] };
+
+const vazio: FormValues = {
+  nome: '',
+  tipoPessoa: 'fisica',
+  cpfCnpj: '',
+  rg: '',
+  orgaoEmissor: '',
+  nacionalidade: '',
+  estadoCivil: '',
+  profissao: '',
+  email: '',
+  telefone: '',
+  enderecoLogradouro: '',
+  enderecoNumero: '',
+  enderecoComplemento: '',
+  enderecoBairro: '',
+  enderecoCidade: '',
+  enderecoUf: '',
+  enderecoCep: '',
+  papeis: '',
+  papeisList: [],
+  observacoes: '',
+};
+
 export default function PessoaList() {
   const { hasRole } = useAuth();
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -27,7 +72,7 @@ export default function PessoaList() {
   const [pagina, setPagina] = useState(1);
   const [drawerAberto, setDrawerAberto] = useState(false);
   const [editando, setEditando] = useState<PessoaResumo | null>(null);
-  const [form] = Form.useForm<PessoaInput & { papeisList: string[] }>();
+  const { control, handleSubmit, reset } = useForm<FormValues>({ defaultValues: vazio });
 
   const { data, isLoading } = useQuery({
     queryKey: ['pessoas', { search, papel, pagina }],
@@ -42,29 +87,48 @@ export default function PessoaList() {
   });
 
   const salvar = useMutation({
-    mutationFn: (values: PessoaInput & { papeisList: string[] }) => {
+    mutationFn: (values: FormValues) => {
       const { papeisList, ...resto } = values;
       const payload: PessoaInput = { ...resto, papeis: papeisList.join(', ') };
       return editando ? PessoasApi.atualizar(editando.id, payload) : PessoasApi.criar(payload);
     },
     onSuccess: () => {
-      message.success('Pessoa salva com sucesso.');
+      toast.success('Pessoa salva com sucesso.');
       qc.invalidateQueries({ queryKey: ['pessoas'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       setDrawerAberto(false);
     },
-    onError: (e) => message.error(apiError(e).title),
+    onError: (e) => toast.error(apiError(e).title),
   });
 
   const abrirForm = async (pessoa: PessoaResumo | null) => {
     setEditando(pessoa);
-    form.resetFields();
     if (pessoa) {
       const detalhe = await PessoasApi.obter(pessoa.id);
-      form.setFieldsValue({
-        ...detalhe,
-        papeisList: detalhe.papeis.split(',').map((p) => p.trim()),
-      } as never);
+      reset({
+        nome: detalhe.nome,
+        tipoPessoa: detalhe.tipoPessoa,
+        cpfCnpj: detalhe.cpfCnpj ?? '',
+        rg: detalhe.rg ?? '',
+        orgaoEmissor: detalhe.orgaoEmissor ?? '',
+        nacionalidade: detalhe.nacionalidade ?? '',
+        estadoCivil: detalhe.estadoCivil ?? '',
+        profissao: detalhe.profissao ?? '',
+        email: detalhe.email ?? '',
+        telefone: detalhe.telefone ?? '',
+        enderecoLogradouro: detalhe.enderecoLogradouro ?? '',
+        enderecoNumero: detalhe.enderecoNumero ?? '',
+        enderecoComplemento: detalhe.enderecoComplemento ?? '',
+        enderecoBairro: detalhe.enderecoBairro ?? '',
+        enderecoCidade: detalhe.enderecoCidade ?? '',
+        enderecoUf: detalhe.enderecoUf ?? '',
+        enderecoCep: detalhe.enderecoCep ?? '',
+        papeis: detalhe.papeis,
+        papeisList: detalhe.papeis.split(',').map((p) => p.trim()).filter(Boolean),
+        observacoes: detalhe.observacoes ?? '',
+      });
+    } else {
+      reset(vazio);
     }
     setDrawerAberto(true);
   };
@@ -72,32 +136,35 @@ export default function PessoaList() {
   const podeEditar = hasRole('Admin', 'Corretor');
 
   return (
-    <Card
-      title="Pessoas"
+    <PageCard
+      titulo="Pessoas"
       extra={
         podeEditar && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => abrirForm(null)}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => abrirForm(null)}>
             Nova pessoa
           </Button>
         )
       }
     >
-      <Space className="filtros-responsivos" style={{ marginBottom: 16 }} wrap>
-        <Input.Search
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2 }}>
+        <TextField
           placeholder="Nome, documento ou e-mail"
-          allowClear
-          style={{ width: 280 }}
-          onSearch={(v) => { setPagina(1); setSearch(v); }}
+          defaultValue={search}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { setPagina(1); setSearch((e.target as HTMLInputElement).value); }
+          }}
+          sx={{ width: { xs: '100%', sm: 300 } }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
         />
-        <Select
-          placeholder="Papel"
-          allowClear
-          style={{ width: 160 }}
-          value={papel}
-          onChange={(v) => { setPagina(1); setPapel(v); }}
-          options={[{ value: 'todos', label: 'Todos' }, ...PAPEL_OPTIONS]}
-        />
-      </Space>
+        <TextField
+          select label="Papel" value={papel ?? ''}
+          onChange={(e) => { setPagina(1); setPapel(e.target.value || undefined); }}
+          sx={{ width: { xs: '100%', sm: 180 } }}
+        >
+          <MenuItem value="">Todos</MenuItem>
+          {PAPEL_OPTIONS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+        </TextField>
+      </Stack>
 
       <TabelaResponsiva
         rowKey="id"
@@ -112,10 +179,10 @@ export default function PessoaList() {
         }}
         onRowClick={(r) => navigate(`/pessoas/${r.id}`)}
         tituloCartao={(r) => (
-          <Space size={6} wrap>
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
             <Link to={`/pessoas/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.nome}</Link>
-            <Tag color={r.ativo ? 'default' : 'red'}>{r.ativo ? 'Ativo' : 'Inativo'}</Tag>
-          </Space>
+            <Chip size="small" label={r.ativo ? 'Ativo' : 'Inativo'} color={r.ativo ? 'default' : 'error'} />
+          </Stack>
         )}
         colunas={[
           { title: 'Nome', dataIndex: 'nome', render: (n, r) => <Link to={`/pessoas/${r.id}`}>{n}</Link> },
@@ -125,87 +192,107 @@ export default function PessoaList() {
           { title: 'Papéis', dataIndex: 'papeis', render: papeisLabel },
           {
             title: 'Docs', dataIndex: 'id',
-            render: (_, r) => (
-              <Space>
-                <Tag color={r.ativo ? 'default' : 'red'}>{r.ativo ? 'OK' : 'Inativo'}</Tag>
-              </Space>
+            render: (_: unknown, r) => (
+              <Chip size="small" label={r.ativo ? 'OK' : 'Inativo'} color={r.ativo ? 'default' : 'error'} />
             ),
           },
           ...(podeEditar
-            ? [
-                {
-                  title: 'Ações',
-                  render: (_: unknown, r: PessoaResumo) => (
-                    <Space onClick={(e) => e.stopPropagation()}>
-                      <a onClick={() => abrirForm(r)}>Editar</a>
-                    </Space>
-                  ),
-                },
-              ]
+            ? [{
+                title: 'Ações',
+                render: (_: unknown, r: PessoaResumo) => (
+                  <Button size="small" onClick={(e) => { e.stopPropagation(); abrirForm(r); }}>Editar</Button>
+                ),
+              }]
             : []),
         ]}
       />
 
       <Drawer
-        title={editando ? `Editar — ${editando.nome}` : 'Nova pessoa'}
+        anchor="right"
         open={drawerAberto}
         onClose={() => setDrawerAberto(false)}
-        width={520}
-        destroyOnClose
+        slotProps={{ paper: { sx: { width: { xs: '100%', sm: 560 } } } }}
       >
-        <Form form={form} layout="vertical" onFinish={(v) => salvar.mutate(v)}>
-          <Form.Item name="nome" label="Nome / Razão social" rules={[{ required: true, message: 'Obrigatório' }]}>
-            <Input />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item name="tipoPessoa" label="Tipo" initialValue="fisica" rules={[{ required: true }]}>
-                <Select options={Object.entries(TIPO_PESSOA).map(([v, l]) => ({ value: v, label: l }))} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="cpfCnpj" label="CPF / CNPJ">
-                <Input placeholder="Somente números" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Form.Item name="papeisList" label="Papéis" rules={[{ required: true, message: 'Informe ao menos um papel' }]}>
-            <Checkbox.Group options={PAPEL_OPTIONS} />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name="email" label="E-mail"><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="telefone" label="Telefone"><Input /></Form.Item></Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name="rg" label="RG"><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="orgaoEmissor" label="Órgão emissor"><Input /></Form.Item></Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name="nacionalidade" label="Nacionalidade"><Input /></Form.Item></Col>
-            <Col span={12}><Form.Item name="estadoCivil" label="Estado civil"><Input /></Form.Item></Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}><Form.Item name="profissao" label="Profissão"><Input /></Form.Item></Col>
-          </Row>
-          <Typography.Text type="secondary">Endereço</Typography.Text>
-          <Form.Item name="enderecoLogradouro" label="Logradouro"><Input /></Form.Item>
-          <Row gutter={12}>
-            <Col span={8}><Form.Item name="enderecoNumero" label="Número"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="enderecoComplemento" label="Complemento"><Input /></Form.Item></Col>
-            <Col span={8}><Form.Item name="enderecoCep" label="CEP"><Input /></Form.Item></Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={10}><Form.Item name="enderecoBairro" label="Bairro"><Input /></Form.Item></Col>
-            <Col span={10}><Form.Item name="enderecoCidade" label="Cidade"><Input /></Form.Item></Col>
-            <Col span={4}><Form.Item name="enderecoUf" label="UF"><Input maxLength={2} /></Form.Item></Col>
-          </Row>
-          <Form.Item name="observacoes" label="Observações"><Input.TextArea rows={2} /></Form.Item>
-          <Space>
-            <Button type="primary" htmlType="submit" loading={salvar.isPending}>Salvar</Button>
-            <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
-          </Space>
-        </Form>
+        <Box sx={{ p: { xs: 2, sm: 3 } }}>
+          <Typography variant="h6">{editando ? `Editar — ${editando.nome}` : 'Nova pessoa'}</Typography>
+          <Divider sx={{ my: 2 }} />
+          <Stack component="form" spacing={2} onSubmit={handleSubmit((v) => salvar.mutate(v))}>
+            <CampoTexto control={control} name="nome" label="Nome / Razão social" rules={{ required: 'Obrigatório' }} />
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+              <CampoSelect
+                control={control} name="tipoPessoa" label="Tipo"
+                options={Object.entries(TIPO_PESSOA).map(([v, l]) => ({ value: v, label: l }))}
+                rules={{ required: 'Obrigatório' }}
+              />
+              <CampoTexto control={control} name="cpfCnpj" label="CPF / CNPJ" placeholder="Somente números" />
+            </Box>
+
+            <Controller
+              control={control}
+              name="papeisList"
+              rules={{ validate: (v) => (v?.length ? true : 'Informe ao menos um papel') }}
+              render={({ field, fieldState }) => (
+                <FormControl error={!!fieldState.error}>
+                  <FormLabel sx={{ fontWeight: 600, fontSize: 13 }}>Papéis</FormLabel>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} flexWrap="wrap">
+                    {PAPEL_OPTIONS.map((o) => (
+                      <FormControlLabel
+                        key={o.value}
+                        control={(
+                          <Checkbox
+                            checked={field.value?.includes(o.value) ?? false}
+                            onChange={(e) => {
+                              const atual = field.value ?? [];
+                              field.onChange(e.target.checked ? [...atual, o.value] : atual.filter((v) => v !== o.value));
+                            }}
+                          />
+                        )}
+                        label={o.label}
+                      />
+                    ))}
+                  </Stack>
+                  {fieldState.error && <FormHelperText>{fieldState.error.message}</FormHelperText>}
+                </FormControl>
+              )}
+            />
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+              <CampoTexto control={control} name="email" label="E-mail" type="email" />
+              <CampoTexto control={control} name="telefone" label="Telefone" type="tel" />
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+              <CampoTexto control={control} name="rg" label="RG" />
+              <CampoTexto control={control} name="orgaoEmissor" label="Órgão emissor" />
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+              <CampoTexto control={control} name="nacionalidade" label="Nacionalidade" />
+              <CampoTexto control={control} name="estadoCivil" label="Estado civil" />
+            </Box>
+            <CampoTexto control={control} name="profissao" label="Profissão" />
+
+            <Typography variant="subtitle2" color="text.secondary">Endereço</Typography>
+            <CampoTexto control={control} name="enderecoLogradouro" label="Logradouro" />
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 2 }}>
+              <CampoTexto control={control} name="enderecoNumero" label="Número" />
+              <CampoTexto control={control} name="enderecoComplemento" label="Complemento" />
+              <CampoTexto control={control} name="enderecoCep" label="CEP" />
+            </Box>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 2fr 1fr' }, gap: 2 }}>
+              <CampoTexto control={control} name="enderecoBairro" label="Bairro" />
+              <CampoTexto control={control} name="enderecoCidade" label="Cidade" />
+              <CampoTexto control={control} name="enderecoUf" label="UF" />
+            </Box>
+            <CampoTexto control={control} name="observacoes" label="Observações" multiline rows={2} />
+
+            <Stack direction="row" spacing={1}>
+              <Button type="submit" variant="contained" disabled={salvar.isPending}>
+                {salvar.isPending ? 'Salvando…' : 'Salvar'}
+              </Button>
+              <Button onClick={() => setDrawerAberto(false)}>Cancelar</Button>
+            </Stack>
+          </Stack>
+        </Box>
       </Drawer>
-    </Card>
+    </PageCard>
   );
 }

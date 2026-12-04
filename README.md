@@ -61,8 +61,8 @@ terminado em reverse proxy.
 apps/
 ├── api/   .NET 10 — ASP.NET Core · EF Core 10 · Hangfire (jobs no PostgreSQL) · QuestPDF
 │           Camadas: Domain (regras puras) · Data (EF) · Services (negócio) · Controllers (HTTP)
-├── web/   React 18 + Vite + TypeScript + Ant Design · TanStack Query · axios
-└── (futuro) site/  Next.js — sistema distinto, via API pública
+├── web/   React 19 + Vite + TypeScript + Material UI 9 · TanStack Query · axios · React Hook Form
+└── site/  Next.js 16 — sistema distinto, via API pública
 ```
 
 **Regras de negócio centrais** (todas com critério de aceitação em `docs/requisitos.md`):

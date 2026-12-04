@@ -1,20 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Alert, App as AntApp, Button, Card, Checkbox, DatePicker, Descriptions, Form,
-  Input, InputNumber, Radio, Select, Space, Steps, Tag, Typography,
-} from 'antd';
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  Divider,
+  FormControl,
+  FormControlLabel,
+  FormHelperText,
+  FormLabel,
+  Step,
+  StepLabel,
+  Stepper,
+  useMediaQuery,
+  useTheme,
+} from '@mui/material';
+import { Stack, Typography } from '../../ui/layout';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import dayjs from 'dayjs';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import dayjs from 'dayjs';
 import { apiError } from '../../api/client';
 import { ClausulasApi, ContratosApi, ImoveisApi, PessoasApi } from '../../api/endpoints';
 import type { ContratoInput, GarantiaTipo, Imovel, IndiceReajuste } from '../../api/types';
 import { brl, DOC_TIPO, GARANTIA, INDICE, TIPO_IMOVEL } from '../../utils/format';
+import PageCard from '../../ui/PageCard';
+import { useToast } from '../../ui/Toast';
+import { CampoAutocomplete, CampoData, CampoNumero, CampoRadio, CampoSelect, CampoTexto } from '../../ui/fields';
 
 interface WizardValues {
-  imovelId: number;
-  dataInicio: dayjs.Dayjs;
-  dataFim: dayjs.Dayjs;
+  imovelId: number | null;
+  dataInicio: dayjs.Dayjs | null;
+  dataFim: dayjs.Dayjs | null;
   diaVencimento: number;
   valorAluguel: number;
   valorCondominio: number | null;
@@ -22,25 +40,52 @@ interface WizardValues {
   taxaAdministracaoPercentual: number;
   garantia: GarantiaTipo;
   valorCaucao: number | null;
-  seguroFiancaNome: string | null;
+  seguroFiancaNome: string;
   indiceReajuste: IndiceReajuste;
   percentualReajusteFixo: number | null;
   multaRescisoriaAluguais: number;
   locatarios: number[];
   fiadorId: number | null;
   clausulaIds: number[];
-  clausulasExtras: string | null;
-  observacoes: string | null;
+  clausulasExtras: string;
+  observacoes: string;
 }
 
+const etapas = ['Imóvel e vigência', 'Valores e garantia', 'Partes', 'Cláusulas', 'Revisão'];
+
 export default function ContratoWizard() {
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const navigate = useNavigate();
+  const theme = useTheme();
+  const vertical = useMediaQuery(theme.breakpoints.down('md'));
   const [step, setStep] = useState(0);
-  const [form] = Form.useForm<WizardValues>();
   const [pendencias, setPendencias] = useState<{ pessoaId: number; pessoaNome: string; tiposPendentes: string[] }[]>([]);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
+
+  const { control, handleSubmit, trigger, setValue } = useForm<WizardValues>({
+    defaultValues: {
+      imovelId: null,
+      dataInicio: null,
+      dataFim: null,
+      diaVencimento: 10,
+      valorAluguel: 0,
+      valorCondominio: 0,
+      valorIptu: 0,
+      taxaAdministracaoPercentual: 10,
+      garantia: 'fiador',
+      valorCaucao: null,
+      seguroFiancaNome: '',
+      indiceReajuste: 'igpm',
+      percentualReajusteFixo: null,
+      multaRescisoriaAluguais: 3,
+      locatarios: [],
+      fiadorId: null,
+      clausulaIds: [],
+      clausulasExtras: '',
+      observacoes: '',
+    },
+  });
 
   const { data: imoveisDisponiveis } = useQuery({
     queryKey: ['imoveis', 'disponiveis-locacao'],
@@ -48,7 +93,6 @@ export default function ContratoWizard() {
     placeholderData: keepPreviousData,
   });
 
-  /// Contrato de locação exige finalidade Locação ou Ambas (venda-only fica fora).
   const locacionaveis = (imoveisDisponiveis?.items ?? []).filter((i) => i.finalidade !== 'venda');
 
   const { data: pessoas } = useQuery({
@@ -62,10 +106,20 @@ export default function ContratoWizard() {
     queryFn: () => ClausulasApi.listar(true),
   });
 
-  const imovelSelecionado = Form.useWatch('imovelId', form);
-  const garantia = Form.useWatch('garantia', form);
-  const indice = Form.useWatch('indiceReajuste', form);
-  const valores = Form.useWatch(['valorAluguel', 'valorCondominio', 'valorIptu', 'taxaAdministracaoPercentual'], form);
+  const imovelSelecionado = useWatch({ control, name: 'imovelId' });
+  const garantia = useWatch({ control, name: 'garantia' });
+  const indice = useWatch({ control, name: 'indiceReajuste' });
+  const valores = useWatch({ control }) as WizardValues;
+  const clausulaIds = (useWatch({ control, name: 'clausulaIds' }) as number[] | undefined) ?? [];
+
+  const opcoesImovel = locacionaveis.map((i) => ({
+    value: i.id,
+    label: `${i.codigo} — ${i.endereco}, ${i.bairro} (${brl(i.valorAluguel)})`,
+  }));
+  const opcoesPessoa = (pessoas?.items ?? []).map((p) => ({
+    value: p.id,
+    label: `${p.nome}${p.cpfCnpj ? ` — ${p.cpfCnpj}` : ''}`,
+  }));
 
   const imovelDetalhe = useQuery<Imovel | undefined>({
     queryKey: ['imovel', imovelSelecionado],
@@ -73,27 +127,27 @@ export default function ContratoWizard() {
     enabled: !!imovelSelecionado,
   });
 
-  const aoSelecionarImovel = (imovelId: number) => {
-    const imovel = locacionaveis.find((i) => i.id === imovelId);
+  useEffect(() => {
+    if (!imovelSelecionado) return;
+    const imovel = imoveisDisponiveis?.items.find((i) => i.id === imovelSelecionado && i.finalidade !== 'venda');
     if (imovel) {
-      form.setFieldsValue({
-        valorAluguel: imovel.valorAluguel,
-        valorCondominio: imovel.valorCondominio,
-        valorIptu: imovel.valorIptu,
-      });
+      setValue('valorAluguel', imovel.valorAluguel ?? 0);
+      setValue('valorCondominio', imovel.valorCondominio ?? 0);
+      setValue('valorIptu', imovel.valorIptu ?? 0);
     }
-  };
+  }, [imovelSelecionado, imoveisDisponiveis, setValue]);
 
-  const submit = async () => {
-    const v = await form.validateFields();
+  const totalMensal = (valores.valorAluguel ?? 0) + (valores.valorCondominio ?? 0) + (valores.valorIptu ?? 0);
+
+  const submit = handleSubmit(async (v) => {
     setCriando(true);
     setPendencias([]);
     setErroGeral(null);
 
     const payload: ContratoInput = {
-      imovelId: v.imovelId,
-      dataInicio: v.dataInicio.format('YYYY-MM-DD'),
-      dataFim: v.dataFim.format('YYYY-MM-DD'),
+      imovelId: v.imovelId!,
+      dataInicio: v.dataInicio!.format('YYYY-MM-DD'),
+      dataFim: v.dataFim!.format('YYYY-MM-DD'),
       diaVencimento: v.diaVencimento,
       valorAluguel: v.valorAluguel,
       valorCondominio: v.valorCondominio ?? null,
@@ -116,7 +170,7 @@ export default function ContratoWizard() {
 
     try {
       const contrato = await ContratosApi.criar(payload);
-      message.success(`Contrato ${contrato.numero} gerado com sucesso.`);
+      toast.success(`Contrato ${contrato.numero} gerado com sucesso.`);
       navigate(`/contratos/${contrato.id}`);
     } catch (e) {
       const err = apiError(e);
@@ -126,228 +180,218 @@ export default function ContratoWizard() {
     } finally {
       setCriando(false);
     }
+  });
+
+  const camposPorEtapa: (keyof WizardValues)[][] = [
+    ['imovelId', 'dataInicio', 'dataFim', 'diaVencimento'],
+    [
+      'valorAluguel', 'taxaAdministracaoPercentual', 'garantia', 'indiceReajuste', 'multaRescisoriaAluguais',
+      ...(garantia === 'caucao' ? ['valorCaucao' as const] : []),
+      ...(garantia === 'seguroFianca' ? ['seguroFiancaNome' as const] : []),
+      ...(indice === 'percentualFixo' ? ['percentualReajusteFixo' as const] : []),
+    ],
+    ['locatarios', ...(garantia === 'fiador' ? ['fiadorId' as const] : [])],
+    [],
+    [],
+  ];
+
+  const irPara = async (destino: number) => {
+    if (destino <= step) {
+      setStep(destino);
+      return;
+    }
+    const valido = await trigger(camposPorEtapa[step]);
+    if (valido) setStep(destino);
   };
 
-  const irPara = (destino: number) => {
-    if (destino > step) {
-      form
-        .validateFields(
-          destino === 1
-            ? ['imovelId', 'dataInicio', 'dataFim', 'diaVencimento']
-            : destino === 2
-              ? ['valorAluguel', 'taxaAdministracaoPercentual', 'garantia', 'indiceReajuste', 'multaRescisoriaAluguais', 'locatarios']
-              : [],
-        )
-        .then(() => setStep(destino))
-        .catch(() => undefined);
-    } else {
-      setStep(destino);
-    }
-  };
+  const proximo = () => irPara(step + 1);
 
   const imovelInfo = imovelDetalhe.data;
-  const totalMensal =
-    (valores?.[0] ?? 0) + (valores?.[1] ?? 0) + (valores?.[2] ?? 0);
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
-      <Card title="Novo contrato de locação">
-        <Steps
-          size="small"
-          responsive
-          current={step}
-          onChange={irPara}
-          items={[
-            { title: 'Imóvel e vigência' },
-            { title: 'Valores e garantia' },
-            { title: 'Partes' },
-            { title: 'Cláusulas' },
-            { title: 'Revisão' },
-          ]}
-        />
-      </Card>
+    <Stack spacing={2}>
+      <PageCard titulo="Novo contrato de locação">
+        <Stepper activeStep={step} orientation={vertical ? 'vertical' : 'horizontal'} alternativeLabel={!vertical}>
+          {etapas.map((label) => <Step key={label}><StepLabel>{label}</StepLabel></Step>)}
+        </Stepper>
+      </PageCard>
 
       {pendencias.length > 0 && (
-        <Alert
-          type="error"
-          showIcon
-          message="Contrato bloqueado por pendências documentais (RF-CONT-02)"
-          description={
-            <ul style={{ margin: 0, paddingLeft: 16 }}>
-              {pendencias.map((p) => (
-                <li key={p.pessoaId}>
-                  <Link to={`/pessoas/${p.pessoaId}`} target="_blank">{p.pessoaNome}</Link> — faltam:{' '}
-                  {p.tiposPendentes.map((t) => (
-                    <Tag key={t} color="red">{DOC_TIPO[t as keyof typeof DOC_TIPO] ?? t}</Tag>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          }
-        />
+        <Alert severity="error">
+          <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
+            Contrato bloqueado por pendências documentais (RF-CONT-02)
+          </Typography>
+          <Stack component="ul" spacing={0.5} sx={{ pl: 2, m: 0 }}>
+            {pendencias.map((p) => (
+              <li key={p.pessoaId}>
+                <Link to={`/pessoas/${p.pessoaId}`} target="_blank">{p.pessoaNome}</Link> — faltam:{' '}
+                {p.tiposPendentes.map((t) => (
+                  <Chip key={t} size="small" color="error" label={DOC_TIPO[t as keyof typeof DOC_TIPO] ?? t} sx={{ ml: 0.5 }} />
+                ))}
+              </li>
+            ))}
+          </Stack>
+        </Alert>
       )}
-      {erroGeral && <Alert type="error" showIcon message={erroGeral} />}
+      {erroGeral && <Alert severity="error">{erroGeral}</Alert>}
 
-      <Card>
-        <Form form={form} layout="vertical" initialValues={{ diaVencimento: 10, garantia: 'fiador', indiceReajuste: 'igpm', multaRescisoriaAluguais: 3, taxaAdministracaoPercentual: 10, clausulaIds: [] }}>
-          <div style={{ display: step === 0 ? 'block' : 'none' }}>
-            <Form.Item name="imovelId" label="Imóvel (disponíveis para locação)" rules={[{ required: true, message: 'Selecione o imóvel' }]}>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder="Selecione o imóvel"
-                onChange={(v: number) => aoSelecionarImovel(v)}
-                options={locacionaveis.map((i) => ({
-                  value: i.id,
-                  label: `${i.codigo} — ${i.endereco}, ${i.bairro} (${brl(i.valorAluguel)})`,
-                }))}
+      <PageCard>
+        <Box component="form" onSubmit={submit}>
+          {step === 0 && (
+            <Stack spacing={2}>
+              <CampoAutocomplete
+                control={control} name="imovelId" label="Imóvel (disponíveis para locação)"
+                options={opcoesImovel} placeholder="Selecione o imóvel" rules={{ required: 'Selecione o imóvel' }}
               />
-            </Form.Item>
-            {imovelInfo && (
-              <Descriptions size="small" bordered column={{ xs: 1, md: 3 }} style={{ marginBottom: 16 }}>
-                <Descriptions.Item label="Tipo">{TIPO_IMOVEL[imovelInfo.tipoImovel]}</Descriptions.Item>
-                <Descriptions.Item label="Proprietário">{imovelInfo.proprietario.nome}</Descriptions.Item>
-                <Descriptions.Item label="Taxa adm.">{imovelInfo.taxaAdministracaoPercentual}%</Descriptions.Item>
-              </Descriptions>
-            )}
-            <Space size="large" wrap style={{ display: 'flex' }}>
-              <Form.Item name="dataInicio" label="Início da locação" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" />
-              </Form.Item>
-              <Form.Item name="dataFim" label="Fim da locação" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <DatePicker format="DD/MM/YYYY" placeholder="DD/MM/AAAA" />
-              </Form.Item>
-              <Form.Item name="diaVencimento" label="Dia de vencimento (1–28)" rules={[{ required: true }]}>
-                <InputNumber min={1} max={28} inputMode="numeric" style={{ width: '100%' }} />
-              </Form.Item>
-            </Space>
-            <Typography.Text type="secondary">
-              Dica: início no meio do mês gera 1ª parcela proporcional (prorata die) e desloca o primeiro vencimento.
-            </Typography.Text>
-          </div>
-
-          <div style={{ display: step === 1 ? 'block' : 'none' }}>
-            <Space size="large" wrap style={{ display: 'flex' }}>
-              <Form.Item name="valorAluguel" label="Aluguel" rules={[{ required: true, message: 'Obrigatório' }]}>
-                <InputNumber min={0.01} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item name="valorCondominio" label="Condomínio">
-                <InputNumber min={0} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item name="valorIptu" label="IPTU">
-                <InputNumber min={0} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item name="taxaAdministracaoPercentual" label="Taxa adm. (%)" rules={[{ required: true }]}>
-                <InputNumber min={0} max={100} precision={2} addonAfter="%" inputMode="decimal" style={{ width: '100%' }} />
-              </Form.Item>
-            </Space>
-            <Form.Item name="garantia" label="Garantia" rules={[{ required: true }]}>
-              <Radio.Group>
-                {(Object.keys(GARANTIA) as GarantiaTipo[]).map((g) => (
-                  <Radio key={g} value={g}>{GARANTIA[g]}</Radio>
-                ))}
-              </Radio.Group>
-            </Form.Item>
-            {garantia === 'caucao' && (
-              <Form.Item name="valorCaucao" label="Valor da caução" rules={[{ required: true, message: 'Informe o valor da caução' }]}>
-                <InputNumber min={0.01} precision={2} prefix="R$" inputMode="decimal" style={{ width: '100%' }} />
-              </Form.Item>
-            )}
-            {garantia === 'seguroFianca' && (
-              <Form.Item name="seguroFiancaNome" label="Seguradora" rules={[{ required: true, message: 'Informe a seguradora' }]}>
-                <Input />
-              </Form.Item>
-            )}
-            <Space size="large" wrap style={{ display: 'flex' }}>
-              <Form.Item name="indiceReajuste" label="Reajuste anual por" rules={[{ required: true }]}>
-                <Select style={{ width: 180 }} options={Object.entries(INDICE).map(([v, l]) => ({ value: v, label: l }))} />
-              </Form.Item>
-              {indice === 'percentualFixo' && (
-                <Form.Item name="percentualReajusteFixo" label="Percentual fixo (%)" rules={[{ required: true, message: 'Informe o percentual' }]}>
-                  <InputNumber min={0.01} max={100} precision={2} addonAfter="%" inputMode="decimal" style={{ width: '100%' }} />
-                </Form.Item>
+              {imovelInfo && (
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
+                  <Box><Typography variant="caption" color="text.secondary">Tipo</Typography><Typography variant="body2">{TIPO_IMOVEL[imovelInfo.tipoImovel]}</Typography></Box>
+                  <Box><Typography variant="caption" color="text.secondary">Proprietário</Typography><Typography variant="body2">{imovelInfo.proprietario.nome}</Typography></Box>
+                  <Box><Typography variant="caption" color="text.secondary">Taxa adm.</Typography><Typography variant="body2">{imovelInfo.taxaAdministracaoPercentual}%</Typography></Box>
+                </Box>
               )}
-              <Form.Item name="multaRescisoriaAluguais" label="Multa rescisória (aluguéis)" rules={[{ required: true }]}>
-                <InputNumber min={0} max={12} inputMode="numeric" style={{ width: '100%' }} />
-              </Form.Item>
-            </Space>
-            <Typography.Text>Total mensal ao locatário: <strong>{brl(totalMensal)}</strong></Typography.Text>
-          </div>
-
-          <div style={{ display: step === 2 ? 'block' : 'none' }}>
-            <Form.Item name="locatarios" label="Locatário(s)" rules={[{ required: true, message: 'Informe ao menos um locatário' }]}>
-              <Select
-                mode="multiple"
-                showSearch
-                optionFilterProp="label"
-                placeholder="Pessoas que assinam como locatárias"
-                options={(pessoas?.items ?? []).map((p) => ({ value: p.id, label: `${p.nome}${p.cpfCnpj ? ` — ${p.cpfCnpj}` : ''}` }))}
-              />
-            </Form.Item>
-            {garantia === 'fiador' && (
-              <Form.Item name="fiadorId" label="Fiador" rules={[{ required: true, message: 'A garantia por fiador exige um fiador' }]}>
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="Pessoa que assina como fiador"
-                  options={(pessoas?.items ?? []).map((p) => ({ value: p.id, label: `${p.nome}${p.cpfCnpj ? ` — ${p.cpfCnpj}` : ''}` }))}
-                />
-              </Form.Item>
-            )}
-            <Typography.Text type="secondary">
-              Locatários e fiadores precisam ter os documentos obrigatórios <strong>aprovados</strong> no checklist,
-              senão o contrato é bloqueado na geração.
-            </Typography.Text>
-          </div>
-
-          <div style={{ display: step === 3 ? 'block' : 'none' }}>
-            <Form.Item name="clausulaIds" label="Cláusulas da biblioteca">
-              <Checkbox.Group style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {(clausulas ?? []).map((c) => (
-                  <Checkbox key={c.id} value={c.id}>
-                    <Typography.Text strong>{c.titulo}</Typography.Text>
-                    <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 12, whiteSpace: 'normal' }}>
-                      {c.texto.length > 160 ? `${c.texto.slice(0, 160)}…` : c.texto}
-                    </Typography.Paragraph>
-                  </Checkbox>
-                ))}
-              </Checkbox.Group>
-            </Form.Item>
-            <Form.Item name="clausulasExtras" label="Disposições especiais (texto adicional)">
-              <Input.TextArea rows={4} placeholder="Condições específicas desta locação…" />
-            </Form.Item>
-          </div>
-
-          <div style={{ display: step === 4 ? 'block' : 'none' }}>
-            {imovelInfo && valores && (
-              <Descriptions bordered column={{ xs: 1, md: 2 }} size="small">
-                <Descriptions.Item label="Imóvel">{imovelInfo.codigo} — {imovelInfo.logradouro}, {imovelInfo.numero}</Descriptions.Item>
-                <Descriptions.Item label="Proprietário">{imovelInfo.proprietario.nome}</Descriptions.Item>
-                <Descriptions.Item label="Vigência">{form.getFieldValue('dataInicio')?.format('DD/MM/YYYY')} → {form.getFieldValue('dataFim')?.format('DD/MM/YYYY')}</Descriptions.Item>
-                <Descriptions.Item label="Vencimento">dia {form.getFieldValue('diaVencimento')}</Descriptions.Item>
-                <Descriptions.Item label="Aluguel">{brl(valores[0])}</Descriptions.Item>
-                <Descriptions.Item label="Condomínio">{brl(valores[1] ?? 0)}</Descriptions.Item>
-                <Descriptions.Item label="IPTU">{brl(valores[2] ?? 0)}</Descriptions.Item>
-                <Descriptions.Item label="Taxa adm.">{valores[3]}%</Descriptions.Item>
-                <Descriptions.Item label="Garantia">{GARANTIA[form.getFieldValue('garantia') as GarantiaTipo]}</Descriptions.Item>
-                <Descriptions.Item label="Reajuste">{INDICE[form.getFieldValue('indiceReajuste') as IndiceReajuste]}</Descriptions.Item>
-                <Descriptions.Item label="Multa">{form.getFieldValue('multaRescisoriaAluguais')} aluguel(is)</Descriptions.Item>
-                <Descriptions.Item label="Total mensal"><strong>{brl(totalMensal)}</strong></Descriptions.Item>
-              </Descriptions>
-            )}
-          </div>
-        </Form>
-
-        <Space style={{ marginTop: 24 }} wrap>
-          {step > 0 && <Button onClick={() => irPara(step - 1)}>Voltar</Button>}
-          {step < 4 && <Button type="primary" onClick={() => irPara(step + 1)}>Avançar</Button>}
-          {step === 4 && (
-            <Button type="primary" loading={criando} onClick={submit}>
-              Gerar contrato e mensalidades
-            </Button>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <CampoData control={control} name="dataInicio" label="Início da locação" rules={{ required: 'Obrigatório' }} />
+                <CampoData control={control} name="dataFim" label="Fim da locação" rules={{ required: 'Obrigatório' }} />
+                <CampoNumero control={control} name="diaVencimento" label="Dia de vencimento (1–28)" min={1} max={28} step={1} rules={{ required: 'Obrigatório' }} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary">
+                Dica: início no meio do mês gera 1ª parcela proporcional (prorata die) e desloca o primeiro vencimento.
+              </Typography>
+            </Stack>
           )}
-        </Space>
-      </Card>
-    </Space>
+
+          {step === 1 && (
+            <Stack spacing={2}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+                <CampoNumero control={control} name="valorAluguel" label="Aluguel" prefix="R$" min={0.01} rules={{ required: 'Obrigatório' }} />
+                <CampoNumero control={control} name="valorCondominio" label="Condomínio" prefix="R$" min={0} />
+                <CampoNumero control={control} name="valorIptu" label="IPTU" prefix="R$" min={0} />
+                <CampoNumero control={control} name="taxaAdministracaoPercentual" label="Taxa adm. (%)" suffix="%" min={0} max={100} rules={{ required: 'Obrigatório' }} />
+              </Box>
+              <CampoRadio
+                control={control} name="garantia" label="Garantia"
+                options={(Object.keys(GARANTIA) as GarantiaTipo[]).map((g) => ({ value: g, label: GARANTIA[g] }))}
+              />
+              {garantia === 'caucao' && (
+                <CampoNumero control={control} name="valorCaucao" label="Valor da caução" prefix="R$" min={0.01} rules={{ required: 'Informe o valor da caução' }} />
+              )}
+              {garantia === 'seguroFianca' && (
+                <CampoTexto control={control} name="seguroFiancaNome" label="Seguradora" rules={{ required: 'Informe a seguradora' }} />
+              )}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <CampoSelect
+                  control={control} name="indiceReajuste" label="Reajuste anual por"
+                  options={Object.entries(INDICE).map(([v, l]) => ({ value: v, label: l }))}
+                  rules={{ required: 'Obrigatório' }}
+                />
+                {indice === 'percentualFixo' && (
+                  <CampoNumero control={control} name="percentualReajusteFixo" label="Percentual fixo (%)" suffix="%" min={0.01} max={100} rules={{ required: 'Informe o percentual' }} />
+                )}
+                <CampoNumero control={control} name="multaRescisoriaAluguais" label="Multa rescisória (aluguéis)" min={0} max={12} step={1} rules={{ required: 'Obrigatório' }} />
+              </Stack>
+              <Typography variant="body2">Total mensal ao locatário: <strong>{brl(totalMensal)}</strong></Typography>
+            </Stack>
+          )}
+
+          {step === 2 && (
+            <Stack spacing={2}>
+              <CampoAutocomplete
+                control={control} name="locatarios" label="Locatário(s)" multiple
+                options={opcoesPessoa} placeholder="Pessoas que assinam como locatárias"
+                rules={{ validate: (v) => ((v as number[] | undefined)?.length ? true : 'Informe ao menos um locatário') }}
+              />
+              {garantia === 'fiador' && (
+                <CampoAutocomplete
+                  control={control} name="fiadorId" label="Fiador"
+                  options={opcoesPessoa} placeholder="Pessoa que assina como fiador"
+                  rules={{ required: 'A garantia por fiador exige um fiador' }}
+                />
+              )}
+              <Typography variant="caption" color="text.secondary">
+                Locatários e fiadores precisam ter os documentos obrigatórios <strong>aprovados</strong> no checklist,
+                senão o contrato é bloqueado na geração.
+              </Typography>
+            </Stack>
+          )}
+
+          {step === 3 && (
+            <Stack spacing={2}>
+              <Controller
+                control={control}
+                name="clausulaIds"
+                render={({ field }) => (
+                  <FormControl>
+                    <FormLabel sx={{ fontWeight: 600, fontSize: 13 }}>Cláusulas da biblioteca</FormLabel>
+                    <Stack spacing={1} sx={{ mt: 1 }}>
+                      {(clausulas ?? []).map((c) => (
+                        <FormControlLabel
+                          key={c.id}
+                          sx={{ alignItems: 'flex-start', m: 0 }}
+                          control={(
+                            <Checkbox
+                              checked={field.value?.includes(c.id) ?? false}
+                              onChange={(e) => {
+                                const atual = field.value ?? [];
+                                field.onChange(e.target.checked ? [...atual, c.id] : atual.filter((id) => id !== c.id));
+                              }}
+                            />
+                          )}
+                          label={(
+                            <Box>
+                              <Typography variant="body2" fontWeight={700}>{c.titulo}</Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                {c.texto.length > 160 ? `${c.texto.slice(0, 160)}…` : c.texto}
+                              </Typography>
+                            </Box>
+                          )}
+                        />
+                      ))}
+                    </Stack>
+                    {field.value?.length === 0 && <FormHelperText>Nenhuma cláusula selecionada (opcional).</FormHelperText>}
+                  </FormControl>
+                )}
+              />
+              <CampoTexto control={control} name="clausulasExtras" label="Disposições especiais (texto adicional)" multiline rows={4} placeholder="Condições específicas desta locação…" />
+              <CampoTexto control={control} name="observacoes" label="Observações internas" multiline rows={2} />
+            </Stack>
+          )}
+
+          {step === 4 && (
+            <Stack spacing={2}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+                <Box><Typography variant="caption" color="text.secondary">Imóvel</Typography><Typography variant="body2">{imovelInfo?.codigo} — {imovelInfo?.logradouro}, {imovelInfo?.numero}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Proprietário</Typography><Typography variant="body2">{imovelInfo?.proprietario.nome}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Vigência</Typography><Typography variant="body2">{valores.dataInicio?.format('DD/MM/YYYY')} → {valores.dataFim?.format('DD/MM/YYYY')}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Vencimento</Typography><Typography variant="body2">dia {valores.diaVencimento}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Aluguel</Typography><Typography variant="body2">{brl(valores.valorAluguel)}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Condomínio</Typography><Typography variant="body2">{brl(valores.valorCondominio ?? 0)}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">IPTU</Typography><Typography variant="body2">{brl(valores.valorIptu ?? 0)}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Taxa adm.</Typography><Typography variant="body2">{valores.taxaAdministracaoPercentual}%</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Garantia</Typography><Typography variant="body2">{GARANTIA[valores.garantia]}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Reajuste</Typography><Typography variant="body2">{INDICE[valores.indiceReajuste]}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Multa</Typography><Typography variant="body2">{valores.multaRescisoriaAluguais} aluguel(is)</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">Total mensal</Typography><Typography variant="body2"><strong>{brl(totalMensal)}</strong></Typography></Box>
+                <Box sx={{ gridColumn: { md: 'span 2' } }}>
+                  <Typography variant="caption" color="text.secondary">Cláusulas selecionadas</Typography>
+                  <Typography variant="body2">{clausulaIds.length} cláusula(s) da biblioteca</Typography>
+                </Box>
+              </Box>
+            </Stack>
+          )}
+
+          <Divider sx={{ my: 3 }} />
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {step > 0 && <Button onClick={() => setStep(step - 1)}>Voltar</Button>}
+            {step < 4 && <Button variant="contained" onClick={proximo}>Avançar</Button>}
+            {step === 4 && (
+              <Button type="submit" variant="contained" disabled={criando}>
+                {criando ? 'Gerando…' : 'Gerar contrato e mensalidades'}
+              </Button>
+            )}
+          </Stack>
+        </Box>
+      </PageCard>
+    </Stack>
   );
 }

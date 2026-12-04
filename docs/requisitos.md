@@ -14,7 +14,7 @@
 | # | Decisão | Motivo |
 |---|---------|--------|
 | D1 | Backend **.NET 10** (ASP.NET Core + EF Core 10 + Hangfire + QuestPDF) | Correção do time: .NET 8 é EOL; cálculo financeiro com `decimal`; PDF nativo |
-| D2 | Frontend interno: **React + Vite + TS + Ant Design** | SPA autenticada não precisa de SSR |
+| D2 | Frontend interno: **React 19 + Vite + TS + Material UI 9** (React Hook Form) | SPA autenticada não precisa de SSR |
 | D3 | **Uma imobiliária** (não SaaS multi-empresa) | Decisão de escopo inicial |
 | D4 | Contratos: **PDF no sistema** via QuestPDF | Sem custo externo; assinatura eletrônica fica para fase futura |
 | D5 | Documentos com **fluxo completo de análise cadastral** no MVP e **bloqueio** de contrato com pendência | Decisão explícita do cliente |
@@ -184,7 +184,7 @@ Matriz RBAC (rota → perfis permitidos):
 | RF-MOB-PAINEL-05 | **Wizard de contrato adaptado**: etapas compactas com validação por passo, seletores com teclado apropriado (`inputmode` numérico para valores) | Wizard concluído em 360 px sem zoom; campo de valor abre teclado numérico | ✅ (`inputMode` decimal/numeric; campos em 1 coluna) |
 | RF-MOB-PAINEL-06 | **Pendências visíveis em campo**: dashboard e checklist documental legíveis no celular (o corretor cobrou os documentos na visita) | Checklist com status/pendências operável em 360 px, incluindo aprovar/rejeitar | ✅ |
 | RNF-MOB-PAINEL-01 | **Sem dependência de hover**: toda ação utilizável por toque (tooltips viram ícone de info ou texto) | Auditoria de componentes: nenhuma ação exclusiva de mouse | ✅ |
-| RNF-MOB-PAINEL-02 | Ant Design breakpoint consistente: formulários de 1 coluna ≤ 768 px, botões de ação com altura ≥ 40 px | Formulário de imóvel aberto em 360 px sem zoom | ✅ |
+| RNF-MOB-PAINEL-02 | Breakpoints consistentes (MUI): formulários de 1 coluna ≤ 768 px, botões de ação com altura ≥ 40 px | Formulário de imóvel aberto em 360 px sem zoom | ✅ |
 
 ### 9.3 — Decisões de negócio (03/12/2026)
 
