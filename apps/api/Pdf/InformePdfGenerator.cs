@@ -113,8 +113,11 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                         if (model.AcrescimosRecebidos != 0)
                             Linha("Acréscimos recebidos (mora e juros)", model.AcrescimosRecebidos);
                         resumo.Item().PaddingTop(6).BorderTop(0.5f).BorderColor(Colors.Grey.Darken1).PaddingTop(6)
-                            .Text($"TOTAL REPASSADO NO ANO: {Formato.Brl(model.TotalRepassado)}")
+                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO NO ANO: {Formato.Brl(model.RepasseLiquido)}")
                             .Bold().FontSize(11);
+                        resumo.Item().PaddingTop(2).Text(
+                            $"TOTAL TRANSFERIDO NO ANO (inclui encargos de terceiros): {Formato.Brl(model.TotalRepassado)}")
+                            .Bold().FontSize(9);
                         resumo.Item().PaddingTop(3).Text(
                             $"Rendimento tributável sujeito à declaração (IRPF/DIMOB): {Formato.Brl(model.RendimentoTributavel)}. " +
                             $"Encargos de terceiros: {Formato.Brl(model.EncargosTerceiros)} (não constituem rendimento).")

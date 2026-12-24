@@ -21,8 +21,11 @@ public sealed record ComposicaoFinanceira(
     /// <summary>Valor efetivamente recebido do locatário (igual ao ValorPago da baixa, quando informado).</summary>
     public decimal TotalRecebido => Aluguel + Condominio + Iptu + Acrescimos;
 
-    /// <summary>Valor repassado ao proprietário: rendimento tributável + encargos de terceiros + acréscimos de mora.</summary>
-    public decimal TotalRepassado => RendimentoTributavel + EncargosTerceiros + Acrescimos;
+    /// <summary>Repasse líquido ao proprietário: rendimento tributável + acréscimos de mora.</summary>
+    public decimal RepasseLiquido => RendimentoTributavel + Acrescimos;
+
+    /// <summary>Total transferido ao proprietário: repasse líquido + encargos de terceiros.</summary>
+    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
 }
 
 /// <summary>

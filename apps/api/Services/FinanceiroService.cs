@@ -75,7 +75,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         if (dataPagamento > hoje)
             throw new ValidationException("A data de pagamento não pode ser futura.");
 
-        var valorPago = dto.ValorPago ?? m.ValorTotal;
+        var valorPago = CalculadoraFinanceira.Arredondar(dto.ValorPago ?? m.ValorTotal);
         if (valorPago <= 0)
             throw new ValidationException("O valor pago deve ser maior que zero.");
 
@@ -173,7 +173,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             m.Competencia, m.Vencimento,
             m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorTotal, m.Sequencia,
             m.Status, m.DataPagamento, m.ValorPago, m.FormaPagamento, m.Observacao,
-            composicao.RendimentoTributavel,
+            composicao.RepasseLiquido,
             diasAtraso, multaMora, jurosMora);
     }
 }

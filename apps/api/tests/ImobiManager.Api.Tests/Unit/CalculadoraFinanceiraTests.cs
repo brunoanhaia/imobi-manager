@@ -33,6 +33,7 @@ public class CalculadoraFinanceiraTests
         var c = CalculadoraFinanceira.Calcular(2500m, 450m, 120m, null, 10m);
 
         Assert.Equal(2250m, c.RendimentoTributavel);
+        Assert.Equal(2250m, c.RepasseLiquido);
         Assert.Equal(570m, c.EncargosTerceiros);
         Assert.Equal(2820m, c.TotalRepassado);
     }
@@ -59,6 +60,7 @@ public class CalculadoraFinanceiraTests
         Assert.Equal(2500m, c.Aluguel);
         Assert.Equal(130m, c.Acrescimos);
         Assert.Equal(2250m, c.RendimentoTributavel);
+        Assert.Equal(2380m, c.RepasseLiquido);
         Assert.Equal(570m, c.EncargosTerceiros);
         Assert.Equal(3200m, c.TotalRecebido);
         Assert.Equal(2950m, c.TotalRepassado); // recebido − taxa
@@ -74,6 +76,7 @@ public class CalculadoraFinanceiraTests
         Assert.Equal(120m, c.Iptu);
         Assert.Equal(240m, c.TaxaAdministracao);
         Assert.Equal(2160m, c.RendimentoTributavel);
+        Assert.Equal(2160m, c.RepasseLiquido);
         Assert.Equal(2970m, c.TotalRecebido);
     }
 
@@ -123,8 +126,9 @@ public class CalculadoraFinanceiraTests
             Imoveis: Array.Empty<InformeImovel>());
 
         Assert.Equal(108000m, informe.RendimentoTributavel);  // 120000 − 12000
+        Assert.Equal(108050m, informe.RepasseLiquido);         // 108000 + 50 de mora
         Assert.Equal(37200m, informe.EncargosTerceiros);       // 36000 + 1200
-        Assert.Equal(145250m, informe.TotalRepassado);         // 108000 + 37200 + 50
+        Assert.Equal(145250m, informe.TotalRepassado);         // 108000 + 50 + 37200
 
         // Prestação mensal segue a mesma definição.
         var prestacao = new PrestacaoModel(
@@ -135,6 +139,7 @@ public class CalculadoraFinanceiraTests
             Imoveis: Array.Empty<PrestacaoImovel>());
 
         Assert.Equal(9000m, prestacao.RendimentoTributavel);
+        Assert.Equal(9000m, prestacao.RepasseLiquido);
         Assert.Equal(3100m, prestacao.EncargosTerceiros);
         Assert.Equal(12100m, prestacao.TotalRepassado);
     }

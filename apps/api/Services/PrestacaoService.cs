@@ -25,8 +25,11 @@ public record PrestacaoModel(
     /// <summary>Rendimento tributável do proprietário: aluguel recebido − taxa de administração.</summary>
     public decimal RendimentoTributavel => AluguelRecebido - TaxaAdministracao;
 
-    /// <summary>Total efetivamente repassado ao proprietário.</summary>
-    public decimal TotalRepassado => RendimentoTributavel + EncargosTerceiros + AcrescimosRecebidos;
+    /// <summary>Repasse líquido ao proprietário: rendimento tributável + acréscimos de mora.</summary>
+    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
+
+    /// <summary>Total transferido ao proprietário: repasse líquido + encargos de terceiros.</summary>
+    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
 }
 
 public record PrestacaoImovel(

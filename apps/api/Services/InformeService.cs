@@ -18,14 +18,19 @@ public record InformeModel(
     decimal AcrescimosRecebidos,
     IReadOnlyList<InformeImovel> Imoveis)
 {
+    public decimal AluguelBruto => AluguelRecebido;
+
     /// <summary>Encargos de terceiros repassados (condomínio + IPTU): não constituem rendimento.</summary>
     public decimal EncargosTerceiros => Condominios + IPTU;
 
     /// <summary>Rendimento tributável do locador: aluguel recebido − taxa de administração (IRPF/DIMOB).</summary>
     public decimal RendimentoTributavel => AluguelRecebido - TaxaAdministracao;
 
-    /// <summary>Total efetivamente repassado ao proprietário no ano.</summary>
-    public decimal TotalRepassado => RendimentoTributavel + EncargosTerceiros + AcrescimosRecebidos;
+    /// <summary>Repasse líquido ao proprietário: rendimento tributável + acréscimos de mora.</summary>
+    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
+
+    /// <summary>Total transferido ao proprietário: repasse líquido + encargos de terceiros.</summary>
+    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
 }
 
 public record InformeImovel(
@@ -40,7 +45,9 @@ public record InformeImovel(
 {
     public decimal EncargosTerceiros => Condominio + IPTU;
     public decimal RendimentoTributavel => Aluguel - TaxaAdm;
-    public decimal TotalRepassado => RendimentoTributavel + EncargosTerceiros + AcrescimosRecebidos;
+    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
+    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
+    public decimal Liquido => RepasseLiquido;
 }
 
 /// <summary>

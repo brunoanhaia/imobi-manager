@@ -112,10 +112,12 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
                         $"Vencimento: {m.Vencimento:dd/MM/yyyy}.")
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 
+                    var detalheRepasse = composicao.Acrescimos != 0
+                        ? $"rendimento tributável de {Formato.Brl(composicao.RendimentoTributavel)} + mora/juros de {Formato.Brl(composicao.Acrescimos)}"
+                        : $"rendimento tributável de {Formato.Brl(composicao.RendimentoTributavel)} (aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%)";
                     col.Item().PaddingTop(10).Text(
-                        $"Repasse ao proprietário ({imovel.Proprietario!.Nome}): rendimento líquido de " +
-                        $"{Formato.Brl(composicao.RendimentoTributavel)} " +
-                        $"(aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%); " +
+                        $"Repasse líquido ao proprietário ({imovel.Proprietario!.Nome}): " +
+                        $"{Formato.Brl(composicao.RepasseLiquido)} ({detalheRepasse}); " +
                         $"condomínio e IPTU são encargos de terceiros repassados sem retenção.")
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 

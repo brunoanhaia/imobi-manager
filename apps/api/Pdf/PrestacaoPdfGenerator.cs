@@ -81,8 +81,11 @@ public class PrestacaoPdfGenerator(IOptions<EmpresaOptions> options)
                         if (model.AcrescimosRecebidos != 0)
                             Linha(resumo, "Acréscimos recebidos (mora e juros)", model.AcrescimosRecebidos);
                         resumo.Item().PaddingTop(6).BorderTop(0.5f).BorderColor(Colors.Grey.Darken1).PaddingTop(6)
-                            .Text($"TOTAL REPASSADO AO PROPRIETÁRIO: {Formato.Brl(model.TotalRepassado)}")
+                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO: {Formato.Brl(model.RepasseLiquido)}")
                             .Bold().FontSize(11);
+                        resumo.Item().PaddingTop(2).Text(
+                            $"TOTAL TRANSFERIDO (inclui encargos de terceiros): {Formato.Brl(model.TotalRepassado)}")
+                            .Bold().FontSize(9);
                         resumo.Item().PaddingTop(3).Text(
                             $"Rendimento tributável: {Formato.Brl(model.RendimentoTributavel)}. " +
                             $"Encargos de terceiros: {Formato.Brl(model.EncargosTerceiros)} (não constituem rendimento).")
