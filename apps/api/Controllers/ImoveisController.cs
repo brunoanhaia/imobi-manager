@@ -55,6 +55,7 @@ public class ImoveisController(ImovelService service) : ControllerBase
     }
 
     [HttpDelete("{id:int}/fotos/{fotoId:int}")]
+    [Authorize(Roles = "Admin,Corretor")]
     public async Task<IActionResult> RemoverFoto(int id, int fotoId)
     {
         await service.RemoverFotoAsync(id, fotoId);

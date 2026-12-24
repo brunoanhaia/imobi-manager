@@ -39,7 +39,7 @@ Matriz RBAC (rota → perfis permitidos):
 
 | Recurso | Admin | Corretor | Financeiro |
 |---------|:-----:|:--------:|:----------:|
-| Pessoas (CRUD + documentos) | ✅ | ✅ | leitura |
+| Pessoas (CRUD) | ✅ | ✅ | leitura |
 | Imóveis (CRUD + fotos) | ✅ | ✅ | leitura |
 | Documentos (upload/análise/download) | ✅ | ✅ | ❌ |
 | Contratos (criar/encerrar/renovar/reajustar/PDF) | ✅ | ✅ | leitura |
