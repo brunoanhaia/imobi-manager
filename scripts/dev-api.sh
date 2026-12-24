@@ -18,5 +18,8 @@ while IFS= read -r line; do
 done < "$ENV_FILE"
 set +a
 
+# Sem launchSettings o host subiria como Production; o seed de demonstração só roda em Development.
+export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Development}"
+
 cd "$ROOT/apps/api"
 exec dotnet run "$@"

@@ -29,7 +29,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ============================================================ segurança: fail-fast (RNF-SEG-01)
 // Nenhum segredo tem valor padrão no código: tudo vem de variáveis de ambiente
-// (Jwt__Secret, ApiPublica__Token, ApiPublica__TokenFeeds, ConnectionStrings__Database, Seed__*).
+// (Jwt__Secret, ApiPublica__Token, ApiPublica__TokenFeeds, ConnectionStrings__Database, Seed__* / Bootstrap__*).
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
     throw new InvalidOperationException(
@@ -260,8 +260,9 @@ app.UseHangfireDashboard("/hangfire", new DashboardOptions
     Authorization = new[] { new HangfireAuthFilter() }
 });
 
-// Banco: cria/migra/semeia ANTES dos jobs recorrentes (jobs escrevem no banco)
-await DbInitializer.InitializeAsync(app.Services);
+// Banco: cria/migra/semeia ANTES dos jobs recorrentes (jobs escrevem no banco).
+// Demo seed only in Development/Testing (Production: migrations + initial admin bootstrap).
+await DbInitializer.InitializeAsync(app.Services, app.Environment);
 
 // Jobs diários: atrasadas às 06:00 e encerramento de expirados às 06:15.
 if (!app.Environment.IsEnvironment("Testing"))

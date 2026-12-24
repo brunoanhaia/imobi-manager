@@ -15,23 +15,58 @@ namespace ImobiManager.Api.Data;
 /// <summary>
 /// Cria o banco (se inexistente), aplica migrations e semeia dados de
 /// demonstração de forma idempotente (RNF-INFRA-01/02).
+/// Demo data and database creation only run in Development/Testing; any other
+/// environment (Production included) just applies migrations and, on an empty
+/// user table, bootstraps the initial admin from Bootstrap:AdminEmail/AdminPassword.
 /// </summary>
 public static class DbInitializer
 {
-    public static async Task InitializeAsync(IServiceProvider rootServices)
+    public static async Task InitializeAsync(IServiceProvider rootServices, IHostEnvironment environment)
     {
         var configuration = rootServices.GetRequiredService<IConfiguration>();
         var cs = configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("ConnectionStrings:Database não configurado.");
 
-        await EnsureDatabaseAsync(cs);
+        // Demo seed and CREATE DATABASE (needs elevated privileges) are dev-only.
+        var demo = environment.IsDevelopment() || environment.IsEnvironment("Testing");
+        if (demo) await EnsureDatabaseAsync(cs);
 
         var scopeFactory = rootServices.GetRequiredService<IServiceScopeFactory>();
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await db.Database.MigrateAsync();
-        await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
+        if (demo)
+            await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
+        else
+            await BootstrapAdminAsync(db, configuration,
+                rootServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(DbInitializer)));
+    }
+
+    /// <summary>
+    /// Creates the initial Admin on a brand-new production database. Never seeds demo data.
+    /// </summary>
+    private static async Task BootstrapAdminAsync(AppDbContext db, IConfiguration configuration, ILogger logger)
+    {
+        if (await db.Usuarios.AnyAsync()) return;
+
+        var senha = configuration["Bootstrap:AdminPassword"];
+        if (string.IsNullOrWhiteSpace(senha) || senha.Length < 8)
+        {
+            logger.LogWarning(
+                "Banco sem usuários: defina Bootstrap__AdminPassword (mínimo 8 caracteres) para criar o admin inicial.");
+            return;
+        }
+
+        db.Usuarios.Add(new Usuario
+        {
+            Nome = configuration["Bootstrap:AdminNome"] ?? "Administrador",
+            Email = configuration["Bootstrap:AdminEmail"] ?? "admin@imobiliaria.local",
+            SenhaHash = BCrypt.Net.BCrypt.HashPassword(senha),
+            Role = UsuarioRole.Admin
+        });
+        await db.SaveChangesAsync();
+        logger.LogWarning("Admin inicial criado via Bootstrap__*; remova Bootstrap__AdminPassword do ambiente.");
     }
 
     /// <summary>Cria o banco se inexistente. O nome é validado por regex antes de interpolar (não aceita parâmetro).</summary>

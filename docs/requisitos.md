@@ -134,8 +134,8 @@ Matriz RBAC (rota → perfis permitidos):
 | RNF-LGPD-01 | Dados sensíveis (RG/CPF/renda) com RBAC + trilha de auditoria de acesso | RF-DOC-06 | ✅ |
 | RNF-API-01 | Erros sempre em `ProblemDetails` (RFC 7807) com `errors` extensível | Frontend trata erros de um único formato | ✅ |
 | RNF-API-02 | Enums serializados como string; datas ISO `yyyy-MM-dd`; decimais com 2 casas | Contrato estável para o frontend | ✅ |
-| RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente | `docker compose up` + `dotnet run` funciona | ✅ |
-| RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) | Rodar 2× não duplica | ✅ |
+| RNF-INFRA-01 | PostgreSQL via EF Core migrations; banco criado automaticamente se inexistente **apenas em Development/Testing** (produção: migrations + usuário sem privilégio de `CREATE DATABASE`) | `docker compose up` + `dotnet run` funciona; produção não exige superusuário | ✅ |
+| RNF-INFRA-02 | Seed idempotente de demonstração (usuários, pessoas, imóveis, cláusulas, contrato exemplo) restrito a `Development`/`Testing`; em produção o admin inicial vem de `Bootstrap__AdminEmail`/`Bootstrap__AdminPassword` | Rodar 2× não duplica; banco novo de produção fica sem dados fictícios | ✅ |
 | RNF-TEST-01 | Suíte automatizada: regras unitárias + fluxos E2E com PostgreSQL efêmero por classe; CI roda tudo a cada push | `dotnet test` verde (57 testes); CI em `.github/workflows/ci.yml` | ✅ |
 | RNF-DEV-01 | Conventional Commits atômicos; README + docs obrigatórios | Histórico do git como auditoria | ✅ |
 
