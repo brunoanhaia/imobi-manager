@@ -26,7 +26,7 @@ jobs:
       # Base para os bancos efêmeros de integração (a fixture cria um por classe).
       TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verificação de segredos versionados
         run: ./scripts/check-secrets.sh
@@ -45,7 +45,7 @@ jobs:
     name: Painel (React + TypeScript) — typecheck + build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -65,7 +65,7 @@ jobs:
     name: Site público (Next.js) — build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
