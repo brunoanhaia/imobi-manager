@@ -59,6 +59,12 @@ if (builder.Environment.IsProduction())
     if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__Token")))
         throw new InvalidOperationException(
             "Em produção o token público deve vir da variável de ambiente ApiPublica__Token.");
+    var allowedHosts = builder.Configuration["AllowedHosts"];
+    if (string.IsNullOrWhiteSpace(allowedHosts)
+        || allowedHosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(h => h == "*"))
+        throw new InvalidOperationException(
+            "Em produção defina AllowedHosts (variável de ambiente AllowedHosts) com os hosts permitidos, ex.: api.empresa.com.");
 }
 
 // ============================================================ persistência
@@ -203,6 +209,15 @@ var app = builder.Build();
 
 // ============================================================ pipeline
 app.UseAppExceptions(); // ProblemDetails consistente (RNF-API-01) — mais externo possível
+
+// Security headers (RNF-SEG-04) + HSTS/HTTPS redirection in production.
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
+if (app.Environment.IsProduction())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
 
 if (app.Environment.IsDevelopment())
 {
