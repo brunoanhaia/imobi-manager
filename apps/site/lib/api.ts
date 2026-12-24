@@ -1,16 +1,23 @@
 // Cliente da API pública v1 (RF-APIPUB-01) — o site nunca acessa o banco interno (D6).
+// Módulo somente server-side: o token do site vai no header X-Api-Token, nunca em URL.
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080';
-const TOKEN = process.env.NEXT_PUBLIC_API_TOKEN ?? '';
+export const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080';
+// Token do site: sem prefixo NEXT_PUBLIC_ — nunca vai para o bundle do navegador.
+const TOKEN = process.env.API_TOKEN ?? '';
 
-/** Token público configurado por ambiente — nunca hardcoded no repositório. */
-function tokenRequisitado(): string {
+/** Token do site (server-only) configurado por ambiente — nunca hardcoded no repositório. */
+export function tokenRequisitado(): string {
   if (!TOKEN) {
     throw new Error(
-      'NEXT_PUBLIC_API_TOKEN não configurado. Copie .env.example para .env e defina o token da API pública.'
+      'API_TOKEN não configurado. Copie .env.example para .env e defina o token da API pública.'
     );
   }
   return TOKEN;
+}
+
+/** Cabeçalhos autenticados da API pública (uso exclusivo no servidor). */
+export function cabecalhosPublicos(): Record<string, string> {
+  return { 'X-Api-Token': tokenRequisitado() };
 }
 
 export interface ImovelResumo {
@@ -60,7 +67,7 @@ export interface Filtros {
 }
 
 function limpar(filtros: Filtros): Record<string, string> {
-  const query: Record<string, string> = { token: tokenRequisitado(), tamanho: '12' };
+  const query: Record<string, string> = { tamanho: '12' };
   if (filtros.search) query.search = filtros.search;
   if (filtros.tipo) query.tipo = filtros.tipo;
   if (filtros.finalidade) query.finalidade = filtros.finalidade;
@@ -79,6 +86,7 @@ export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<Imovel
   try {
     const query = new URLSearchParams(limpar(filtros));
     const res = await fetch(`${BASE}/api/publica/v1/imoveis?${query}`, {
+      headers: cabecalhosPublicos(),
       next: { revalidate: 60 },
     });
     if (!res.ok) return VAZIO;
@@ -90,7 +98,8 @@ export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<Imovel
 
 export async function obterImovel(id: number): Promise<ImovelDetalhe | null> {
   try {
-    const res = await fetch(`${BASE}/api/publica/v1/imoveis/${id}?token=${encodeURIComponent(tokenRequisitado())}`, {
+    const res = await fetch(`${BASE}/api/publica/v1/imoveis/${id}`, {
+      headers: cabecalhosPublicos(),
       next: { revalidate: 60 },
     });
     if (!res.ok) return null;
@@ -100,29 +109,9 @@ export async function obterImovel(id: number): Promise<ImovelDetalhe | null> {
   }
 }
 
+/** URL pública da foto no próprio site — o Route Handler faz o proxy autenticado. */
 export function fotoUrl(fotoId: number): string {
-  return `${BASE}/api/publica/v1/fotos/${fotoId}?token=${encodeURIComponent(tokenRequisitado())}`;
-}
-
-export async function enviarLead(dados: {
-  nome: string;
-  email?: string;
-  telefone?: string;
-  mensagem?: string;
-  imovelId?: number;
-}): Promise<{ ok: boolean; erro?: string }> {
-  try {
-    const res = await fetch(`${BASE}/api/publica/v1/leads?token=${encodeURIComponent(tokenRequisitado())}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(dados),
-    });
-    if (res.ok) return { ok: true };
-    const problema = (await res.json()) as { title?: string };
-    return { ok: false, erro: problema.title ?? 'Não foi possível enviar agora. Tente de novo.' };
-  } catch {
-    return { ok: false, erro: 'Serviço indisponível. Tente novamente em instantes.' };
-  }
+  return `/api/fotos/${fotoId}`;
 }
 
 export const brl = (v: number) =>

@@ -12,7 +12,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class Fase2Tests : IClassFixture<ApiFixture>
 {
     private readonly ApiFixture _api;
-    private static readonly string Token = ApiFixture.PublicToken;
+    private static readonly string FeedsToken = ApiFixture.PublicFeedsToken;
     private const string Pub = "/api/publica/v1";
 
     public Fase2Tests(ApiFixture api) => _api = api;
@@ -28,9 +28,52 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task ApiPublica_TokenDoSiteEmQueryString_Retorna401()
+    {
+        // O token do site só é aceito no header X-Api-Token — nunca em URL (logs/Referer).
+        var resposta = await _api.Client().GetAsync($"{Pub}/imoveis?token={ApiFixture.PublicToken}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApiPublica_TokenDoSite_NaoAcessaFeeds()
+    {
+        var resposta = await _api.ClienteSite().GetAsync($"{Pub}/feeds/zap");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApiPublica_TokenDosFeeds_NaoAcessaSiteNemLeads()
+    {
+        var feeds = _api.ClienteFeeds();
+
+        var imoveis = await feeds.GetAsync($"{Pub}/imoveis");
+        var leads = await feeds.PostAsync($"{Pub}/leads", ApiFixture.Json(new { nome = "Portais", email = "portais@email.com" }));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, imoveis.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, leads.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApiPublica_Foto_AceitaTokenDoSiteNoHeaderEDosFeedsNaQuery()
+    {
+        var semToken = await _api.Client().GetAsync($"{Pub}/fotos/1");
+        var siteEmQuery = await _api.Client().GetAsync($"{Pub}/fotos/1?token={ApiFixture.PublicToken}");
+        var siteNoHeader = await _api.ClienteSite().GetAsync($"{Pub}/fotos/1");
+        var feedsNaQuery = await _api.Client().GetAsync($"{Pub}/fotos/1?token={FeedsToken}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, semToken.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, siteEmQuery.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Unauthorized, siteNoHeader.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Unauthorized, feedsNaQuery.StatusCode);
+    }
+
+    [Fact]
     public async Task ApiPublica_ComToken_ListaSomenteImoveisPublicadosNoSite()
     {
-        var json = await ApiFixture.GetJsonAsync(_api.Client(), $"{Pub}/imoveis?tamanho=50&token={Token}");
+        var json = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis?tamanho=50");
 
         var codigos = json.GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("codigo").GetString()).ToList();
@@ -48,7 +91,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ApiPublica_FichaDoImovel_PublicadaEDetalhada()
     {
-        var json = await ApiFixture.GetJsonAsync(_api.Client(), $"{Pub}/imoveis/2?token={Token}");
+        var json = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis/2");
 
         Assert.Equal("Casa ampla nos Jardins com quintal e churrasqueira", json.GetProperty("titulo").GetString());
         Assert.Equal("casa", json.GetProperty("tipo").GetString());
@@ -58,7 +101,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ApiPublica_FichaDeImovelNaoPublicado_Retorna404()
     {
-        var resposta = await _api.Client().GetAsync($"{Pub}/imoveis/1?token={Token}");
+        var resposta = await _api.ClienteSite().GetAsync($"{Pub}/imoveis/1");
 
         Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
@@ -68,7 +111,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FeedZap_EstruturaVrsyncComImovelPublicado()
     {
-        var resposta = await _api.Client().GetAsync($"{Pub}/feeds/zap?token={Token}");
+        var resposta = await _api.Client().GetAsync($"{Pub}/feeds/zap?token={FeedsToken}");
 
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
         Assert.Equal("application/xml", resposta.Content.Headers.ContentType?.MediaType);
@@ -87,7 +130,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FeedOlx_ContemSomenteOsImoveisMarcadosParaOlx()
     {
-        var xml = await _api.Client().GetStringAsync($"{Pub}/feeds/olx?token={Token}");
+        var xml = await _api.ClienteFeeds().GetStringAsync($"{Pub}/feeds/olx");
 
         Assert.Contains("<ListingID>IM-00003</ListingID>", xml); // sala comercial: flag OLX
         Assert.DoesNotContain("IM-00002", xml);                 // casa está no feed Zap/VivaReal, não no OLX
@@ -96,7 +139,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FeedPortalInexistente_Retorna400()
     {
-        var resposta = await _api.Client().GetAsync($"{Pub}/feeds/chaves?token={Token}");
+        var resposta = await _api.ClienteFeeds().GetAsync($"{Pub}/feeds/chaves");
 
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
@@ -107,7 +150,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     public async Task LeadDoSite_OrigemRastreavelEPipelineCompleto()
     {
         // 1. Site cria o lead via API pública.
-        var leadResposta = await _api.Client().PostAsync($"{Pub}/leads?token={Token}", ApiFixture.Json(new
+        var leadResposta = await _api.ClienteSite().PostAsync($"{Pub}/leads", ApiFixture.Json(new
         {
             nome = "Rita de Cássia Moraes",
             email = "rita.moraes@email.com",
@@ -116,10 +159,17 @@ public class Fase2Tests : IClassFixture<ApiFixture>
             imovelId = 2,
         }));
         Assert.Equal(HttpStatusCode.Created, leadResposta.StatusCode);
+        Assert.Null(leadResposta.Headers.Location); // rota POST-only: sem Location
         var lead = await ApiFixture.LerJsonAsync(leadResposta);
         var leadId = lead.GetProperty("id").GetInt32();
-        Assert.Equal("site", lead.GetProperty("origem").GetString());
-        Assert.Equal("novo", lead.GetProperty("status").GetString());
+        Assert.True(leadId > 0);
+        Assert.True(lead.TryGetProperty("recebidoEm", out _));
+        // Resposta pública mínima: nada de endereço do imóvel nem dados internos do lead.
+        Assert.False(lead.TryGetProperty("imovelEndereco", out _));
+        Assert.False(lead.TryGetProperty("nome", out _));
+        Assert.False(lead.TryGetProperty("email", out _));
+        Assert.False(lead.TryGetProperty("interacoes", out _));
+        Assert.False(lead.TryGetProperty("origem", out _));
 
         // 2. A equipe enxerga o lead com origem e imóvel de interesse.
         var admin = await _api.ClienteAdminAsync();
@@ -155,7 +205,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     public async Task LeadPublico_ParaImovelNaoPublicado_Retorna400()
     {
         // IM-00001 está locado (não publicado): o site não deve aceitar contato.
-        var resposta = await _api.Client().PostAsync($"{Pub}/leads?token={Token}", ApiFixture.Json(new
+        var resposta = await _api.ClienteSite().PostAsync($"{Pub}/leads", ApiFixture.Json(new
         {
             nome = "Curioso",
             email = "curioso@email.com",
@@ -187,7 +237,7 @@ public class Fase2Tests : IClassFixture<ApiFixture>
     [Fact]
     public async Task LeadSemContato_Retorna400()
     {
-        var resposta = await _api.Client().PostAsync($"{Pub}/leads?token={Token}", ApiFixture.Json(new
+        var resposta = await _api.ClienteSite().PostAsync($"{Pub}/leads", ApiFixture.Json(new
         {
             nome = "Sem Contato",
             mensagem = "não deixei nem e-mail nem telefone",

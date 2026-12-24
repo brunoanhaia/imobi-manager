@@ -12,7 +12,7 @@ namespace ImobiManager.Api.Tests.Integration;
 public class VendaTests : IClassFixture<ApiFixture>
 {
     private readonly ApiFixture _api;
-    private static readonly string Token = ApiFixture.PublicToken;
+    private static readonly string FeedsToken = ApiFixture.PublicFeedsToken;
     private const string Pub = "/api/publica/v1";
 
     public VendaTests(ApiFixture api) => _api = api;
@@ -71,7 +71,7 @@ public class VendaTests : IClassFixture<ApiFixture>
         Assert.Equal(1690000m, imovel.GetProperty("valorVenda").GetDecimal());
 
         // Ficha pública: sem aluguel (não é locacionável), com venda.
-        var ficha = await ApiFixture.GetJsonAsync(_api.Client(), $"{Pub}/imoveis/{imovel.GetProperty("id").GetInt32()}?token={Token}");
+        var ficha = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis/{imovel.GetProperty("id").GetInt32()}");
         Assert.Equal("venda", ficha.GetProperty("finalidade").GetString());
         Assert.True(ficha.GetProperty("valorAluguel").ValueKind == JsonValueKind.Null);
         Assert.Equal(1690000m, ficha.GetProperty("valorVenda").GetDecimal());
@@ -109,7 +109,7 @@ public class VendaTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ApiPublica_FiltroVender_ListaVendaEAmbas()
     {
-        var json = await ApiFixture.GetJsonAsync(_api.Client(), $"{Pub}/imoveis?finalidade=venda&tamanho=50&token={Token}");
+        var json = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis?finalidade=venda&tamanho=50");
 
         var codigos = json.GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("codigo").GetString()).ToList();
@@ -122,7 +122,7 @@ public class VendaTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task ApiPublica_FiltroAlugar_IncluiAmbasMasExcluiVenda()
     {
-        var json = await ApiFixture.GetJsonAsync(_api.Client(), $"{Pub}/imoveis?finalidade=locacao&tamanho=50&token={Token}");
+        var json = await ApiFixture.GetJsonAsync(_api.ClienteSite(), $"{Pub}/imoveis?finalidade=locacao&tamanho=50");
 
         var finalidades = json.GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("finalidade").GetString()).ToList();
@@ -134,7 +134,7 @@ public class VendaTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FeedZap_ImovelAmbas_TrazSalePriceERentalPrice()
     {
-        var xml = await _api.Client().GetStringAsync($"{Pub}/feeds/zap?token={Token}");
+        var xml = await _api.Client().GetStringAsync($"{Pub}/feeds/zap?token={FeedsToken}");
 
         Assert.Contains("<ListingID>IM-00002</ListingID>", xml);
         Assert.Contains("<TransactionType>Rent|Sale</TransactionType>", xml);
@@ -145,7 +145,7 @@ public class VendaTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task FeedOlx_ImovelSomenteVenda_TrazSalePriceERejeitaContrato()
     {
-        var xml = await _api.Client().GetStringAsync($"{Pub}/feeds/olx?token={Token}");
+        var xml = await _api.ClienteFeeds().GetStringAsync($"{Pub}/feeds/olx");
 
         Assert.Contains("<ListingID>IM-00003</ListingID>", xml);
         Assert.Contains("<TransactionType>Sale</TransactionType>", xml);

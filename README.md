@@ -33,8 +33,8 @@ cd apps/site && npm install && cd ../..
 ```
 
 Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
-(`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `Seed__*`) e do
-Next.js (`NEXT_PUBLIC_*`).
+(`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `ApiPublica__TokenFeeds`, `Seed__*`) e do
+Next.js (`NEXT_PUBLIC_*`, `API_TOKEN`).
 
 ### Credenciais do seed
 
@@ -50,7 +50,7 @@ O seed cria também pessoas (2 proprietários, 2 locatários — um sem document
 ### Produção — fail-fast de segurança
 
 A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
-(mínimo 16) e `ConnectionStrings__Database`. Em `Production`, esses três valores
+(mínimo 16), `ApiPublica__TokenFeeds` (mínimo 16, diferente do token do site) e `ConnectionStrings__Database`. Em `Production`, esses valores
 precisam vir explicitamente de variáveis de ambiente — não há fallback no código.
 Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS
 terminado em reverse proxy.
