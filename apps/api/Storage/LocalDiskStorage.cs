@@ -22,12 +22,17 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
 
     private string FullPath(string storageKey)
     {
-        // Defesa dupla contra path traversal: chaves são geradas internamente,
-        // mas qualquer chave contendo ".." é rejeitada antes do acesso ao disco.
-        if (string.IsNullOrWhiteSpace(storageKey) || storageKey.Contains(".."))
+        // Defense in depth against path traversal: keys are generated internally,
+        // but any key that is rooted, contains "..", backslashes or NUL is rejected
+        // before touching the disk.
+        if (string.IsNullOrWhiteSpace(storageKey) || Path.IsPathRooted(storageKey)
+            || storageKey.Contains("..") || storageKey.Contains('\\') || storageKey.Contains('\0'))
             throw new AppException(400, "Chave de armazenamento inválida.");
-        var path = Path.GetFullPath(Path.Combine(_root, storageKey));
-        if (!path.StartsWith(Path.GetFullPath(_root)))
+
+        // Trailing separator avoids sibling-prefix matches (e.g. ".../storage-backup").
+        var root = Path.GetFullPath(_root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var path = Path.GetFullPath(Path.Combine(root, storageKey));
+        if (!path.StartsWith(root, StringComparison.Ordinal))
             throw new AppException(400, "Chave de armazenamento inválida.");
         return path;
     }
