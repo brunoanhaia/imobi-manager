@@ -102,7 +102,7 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
                     if (desconto > 0)
                     {
                         col.Item().PaddingTop(6).Text(
-                            $"Desconto concedido sobre o aluguel: {Formato.Brl(desconto)}.")
+                            $"Diferença entre o valor devido e o recebido: {Formato.Brl(desconto)}.")
                             .FontSize(9).FontColor(Colors.Grey.Darken2);
                     }
 
