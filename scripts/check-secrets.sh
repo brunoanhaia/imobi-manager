@@ -39,7 +39,7 @@ fi
 
 # 3. Connection strings with a nonempty password within its own parameter.
 conn_raw=$(scan_git_grep -nIE "\"(Database|ConnectionString|ConnectionStrings)\"[[:space:]]*:[[:space:]]*\"[^\"]*([Pp]assword|[Pp]wd)=([^;\"[:space:]][^;\"]*|'[^']+'|\\\\?\"[^\"]+\\\\?\")")
-conn_matches=$(printf '%s\n' "$conn_raw" | grep -vE '\*\*\*' | cut -d: -f1,2 || true)
+conn_matches=$(printf '%s\n' "$conn_raw" | grep -vE '[Pp](assword|wd)=\*\*\*($|[;"])' | cut -d: -f1,2 || true)
 if [[ -n "$conn_matches" ]]; then
   echo "error: connection string with embedded password found:" >&2
   echo "$conn_matches" >&2

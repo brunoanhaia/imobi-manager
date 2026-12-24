@@ -16,7 +16,8 @@ public class LoginThrottleTests
             .OrderBy(x => x)
             .ToArray();
 
-        Assert.Equal(Enumerable.Range(1, 20), attempts);
+        Assert.Equal(Enumerable.Range(1, LoginThrottle.MaxFailedAttempts)
+            .Concat(Enumerable.Repeat(LoginThrottle.MaxFailedAttempts, 15)), attempts);
     }
 
     [Fact]
@@ -41,6 +42,19 @@ public class LoginThrottleTests
             throttle.RegisterFailure("user@example.com", now);
 
         Assert.Equal(1, throttle.RegisterFailure("user@example.com", now.AddMinutes(16)));
+    }
+
+    [Fact]
+    public void LockoutStartsAtFifthFailure()
+    {
+        var throttle = new LoginThrottle();
+        var start = DateTimeOffset.UtcNow;
+        for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
+            Assert.Equal(i + 1, throttle.RegisterFailure("user@example.com", start.AddMinutes(i)));
+
+        Assert.Equal(LoginThrottle.MaxFailedAttempts,
+            throttle.RegisterFailure("user@example.com", start.AddMinutes(18)));
+        Assert.Equal(1, throttle.RegisterFailure("user@example.com", start.AddMinutes(20)));
     }
 
     [Fact]

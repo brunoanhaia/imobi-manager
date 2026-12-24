@@ -173,6 +173,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 // ============================================================ rate limiting (RF-AUT-04, RNF-SEG-02)
+static string IpPartition(HttpContext ctx) =>
+    $"ip:{ctx.Connection.RemoteIpAddress?.ToString() ?? "anon"}";
+
 static string ClientPartition(HttpContext ctx)
 {
     if (ctx.User.Identity?.IsAuthenticated == true)
@@ -183,7 +186,7 @@ static string ClientPartition(HttpContext ctx)
             ?? "user";
         return $"user:{userId}";
     }
-    return $"ip:{ctx.Connection.RemoteIpAddress?.ToString() ?? "anon"}";
+    return IpPartition(ctx);
 }
 
 builder.Services.AddRateLimiter(o =>
@@ -195,7 +198,7 @@ builder.Services.AddRateLimiter(o =>
             PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
     o.AddPolicy("login", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));

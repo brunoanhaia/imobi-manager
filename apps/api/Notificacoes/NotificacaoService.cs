@@ -5,6 +5,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace ImobiManager.Api.Notificacoes;
 
@@ -106,7 +107,11 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
             await db.SaveChangesAsync();
             return log;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_notification_logs_MensalidadeId_Type_Date"
+        })
         {
             db.Entry(log).State = EntityState.Detached;
             return null;
@@ -117,7 +122,15 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
     internal async Task ReleaseClaimAsync(NotificationLog log)
     {
         db.NotificationLogs.Remove(log);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            db.Entry(log).State = EntityState.Detached;
+            logger.LogError(ex, "Falha ao liberar claim de notificação {NotificationLogId}.", log.Id);
+        }
     }
 
     private async Task<bool> EnviarAsync(NotificacaoEmail email)

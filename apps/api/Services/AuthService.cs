@@ -44,6 +44,7 @@ public sealed class LoginThrottle
     {
         public int Count;
         public DateTimeOffset ExpiresAt;
+        public DateTimeOffset? LockedUntil;
     }
 
     private readonly ConcurrentDictionary<string, State> _states = new(StringComparer.Ordinal);
@@ -57,12 +58,18 @@ public sealed class LoginThrottle
         var state = _states.GetOrAdd(key, _ => new State { ExpiresAt = now + LockoutWindow });
         lock (state)
         {
-            if (state.ExpiresAt <= now)
+            if (state.LockedUntil is { } locked && locked > now)
+                return MaxFailedAttempts;
+            if (state.LockedUntil is not null || state.ExpiresAt <= now)
             {
                 state.Count = 0;
+                state.LockedUntil = null;
                 state.ExpiresAt = now + LockoutWindow;
             }
-            return ++state.Count;
+            state.Count++;
+            if (state.Count >= MaxFailedAttempts)
+                state.LockedUntil = now + LockoutWindow;
+            return state.Count;
         }
     }
 
