@@ -74,12 +74,22 @@ public class PrestacaoPdfGenerator(IOptions<EmpresaOptions> options)
                     {
                         resumo.Item().Text("RESUMO DA COMPETÊNCIA").Bold();
                         Linha(resumo, "Aluguéis recebidos", model.AluguelRecebido);
-                        Linha(resumo, "Condomínios recebidos (repasse ao condomínio)", model.CondominioRecebido);
-                        Linha(resumo, "IPTU recebido (repasse ao órgão arrecadador)", model.IPTURecebido);
                         Linha(resumo, "(−) Taxa de administração", -model.TaxaAdministracao);
+                        Linha(resumo, "= Rendimento tributável (aluguel − taxa)", model.TaxableIncome);
+                        Linha(resumo, "Encargos de terceiros — condomínio", model.CondominioRecebido);
+                        Linha(resumo, "Encargos de terceiros — IPTU", model.IPTURecebido);
+                        if (model.AdditionsReceived != 0)
+                            Linha(resumo, "Acréscimos recebidos (mora e juros)", model.AdditionsReceived);
                         resumo.Item().PaddingTop(6).BorderTop(0.5f).BorderColor(Colors.Grey.Darken1).PaddingTop(6)
-                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO: {Formato.Brl(model.RepasseLiquido)}")
+                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO: {Formato.Brl(model.NetPayout)}")
                             .Bold().FontSize(11);
+                        resumo.Item().PaddingTop(2).Text(
+                            $"TOTAL TRANSFERIDO (inclui encargos de terceiros): {Formato.Brl(model.TotalTransferred)}")
+                            .Bold().FontSize(9);
+                        resumo.Item().PaddingTop(3).Text(
+                            $"Rendimento tributável: {Formato.Brl(model.TaxableIncome)}. " +
+                            $"Encargos de terceiros: {Formato.Brl(model.ThirdPartyCharges)} (não constituem rendimento).")
+                            .FontSize(8).FontColor(Colors.Grey.Darken2);
                         if (model.TotalAtrasado > 0)
                         {
                             resumo.Item().PaddingTop(6).Text(
@@ -144,13 +154,13 @@ public class PrestacaoPdfGenerator(IOptions<EmpresaOptions> options)
                 h.Cell().Element(Celula).Text("Vencim.");
                 h.Cell().Element(Celula).Text("Aluguel / situação");
                 h.Cell().Element(Celula).AlignRight().Text("Encargos");
-                h.Cell().Element(Celula).AlignRight().Text("Multa + juros");
+                h.Cell().Element(Celula).AlignRight().Text("Mora / acréscimos");
             });
 
             foreach (var l in linhas)
             {
                 var encargos = l.Condominio + l.IPTU;
-                var mora = (l.MultaMora ?? 0) + (l.JurosMora ?? 0);
+                var mora = (l.MultaMora ?? 0) + (l.JurosMora ?? 0) + l.Additions;
 
                 tab.Cell().Element(Celula).Text(l.Competencia);
                 tab.Cell().Element(Celula).Text(l.Vencimento);

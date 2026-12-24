@@ -47,18 +47,20 @@ public static class DocumentoRules
     /// Tipos exigidos para o papel. Identificação aceita RG **ou** CNH
     /// (tratados como grupo "identidade").
     /// </summary>
-    public static List<DocumentoTipo> TiposExigidos(PapelPessoa papel) => papel switch
+    public static List<DocumentoTipo> TiposExigidos(PapelPessoa papel)
     {
-        PapelPessoa.Locatario or PapelPessoa.Fiador => new()
+        // PapelPessoa is [Flags]: use bitwise for combined roles (e.g. Locatario | Fiador).
+        if ((papel & (PapelPessoa.Locatario | PapelPessoa.Fiador)) == 0) return new();
+
+        return new()
         {
             DocumentoTipo.RG,
             DocumentoTipo.CNH, // grupo identidade: basta um dos dois
             DocumentoTipo.CPF,
             DocumentoTipo.ComprovanteResidencia,
             DocumentoTipo.ComprovanteRenda
-        },
-        _ => new()
-    };
+        };
+    }
 
     /// <summary>Documentos obrigatórios do papel que não possuem versão aprovada e válida na data de referência.</summary>
     public static List<DocumentoTipo> Pendencias(PapelPessoa papel, IReadOnlyList<Documento> documentos, DateOnly dataReferencia)

@@ -16,7 +16,14 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
     private ClaimsPrincipal? Principal => accessor.HttpContext?.User;
 
-    public int Id => int.Parse(Principal?.FindFirstValue("sub") ?? "0");
+    // The handler maps "sub" → NameIdentifier (MapInboundClaims=true); the fallback covers the mapping disabled.
+    public int Id =>
+        int.TryParse(
+            Principal?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Principal?.FindFirstValue("sub"),
+            out var id)
+            ? id
+            : 0;
+
     public string Nome => Principal?.FindFirstValue("nome") ?? string.Empty;
     public string Email => Principal?.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
 
@@ -25,7 +32,9 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
         {
             "Admin" => UsuarioRole.Admin,
             "Financeiro" => UsuarioRole.Financeiro,
-            _ => UsuarioRole.Corretor
+            "Corretor" => UsuarioRole.Corretor,
+            var other => throw new InvalidOperationException(
+                $"Missing or invalid role claim in token: '{other ?? "(missing)"}'.")
         };
 }
 

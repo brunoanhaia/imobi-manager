@@ -61,8 +61,9 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                         tab.ColumnsDefinition(cd =>
                         {
                             cd.RelativeColumn(1);
-                            cd.ConstantColumn(110);
-                            cd.ConstantColumn(90);
+                            cd.ConstantColumn(85);
+                            cd.ConstantColumn(75);
+                            cd.ConstantColumn(95);
                             cd.ConstantColumn(95);
                         });
 
@@ -72,23 +73,26 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                         tab.Header(h =>
                         {
                             h.Cell().Element(Celula).Text("Imóvel / contrato").Bold();
-                            h.Cell().Element(Celula).AlignRight().Text("Aluguéis").Bold();
-                            h.Cell().Element(Celula).AlignRight().Text("Encargos").Bold();
-                            h.Cell().Element(Celula).AlignRight().Text("Líquido repassado").Bold();
+                            h.Cell().Element(Celula).AlignRight().Text("Aluguel").Bold();
+                            h.Cell().Element(Celula).AlignRight().Text("Taxa adm.").Bold();
+                            h.Cell().Element(Celula).AlignRight().Text("Rend. tributável").Bold();
+                            h.Cell().Element(Celula).AlignRight().Text("Encargos terceiros").Bold();
                         });
 
                         foreach (var imovel in model.Imoveis)
                         {
                             tab.Cell().Element(Celula).Text($"{imovel.Codigo} — {imovel.Endereco} ({imovel.ContratoNumero})", TextStyle.Default.FontSize(8.5f));
                             tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.Aluguel));
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.Condominio + imovel.IPTU));
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.Liquido));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.TaxaAdm));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.TaxableIncome));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.ThirdPartyCharges));
                         }
 
                         tab.Cell().Element(Celula).Text("TOTAL").Bold();
                         tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.AluguelBruto)).Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.Condominios + model.IPTU)).Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.RepasseLiquido)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.TaxaAdministracao)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.TaxableIncome)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.ThirdPartyCharges)).Bold();
                     });
 
                     col.Item().PaddingTop(4).Background(Colors.Grey.Lighten3).Padding(10).Column(resumo =>
@@ -101,17 +105,28 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                                 r.ConstantColumn(110).AlignRight().Text(Formato.Brl(valor));
                             });
                         }
-                        Linha("Aluguéis brutos recebidos no ano", model.AluguelBruto);
-                        Linha("Condomínios repassados (valores de terceiros)", model.Condominios);
-                        Linha("IPTU repassado (valores de terceiros)", model.IPTU);
+                        Linha("Aluguéis recebidos no ano", model.AluguelBruto);
                         Linha("(−) Taxa de administração retida pela imobiliária", -model.TaxaAdministracao);
+                        Linha("= Rendimento tributável (aluguel − taxa)", model.TaxableIncome);
+                        Linha("Condomínios repassados (encargos de terceiros, não tributáveis)", model.Condominios);
+                        Linha("IPTU repassado (encargos de terceiros, não tributáveis)", model.IPTU);
+                        if (model.AdditionsReceived != 0)
+                            Linha("Acréscimos recebidos (mora e juros)", model.AdditionsReceived);
                         resumo.Item().PaddingTop(6).BorderTop(0.5f).BorderColor(Colors.Grey.Darken1).PaddingTop(6)
-                            .Text($"TOTAL LÍQUIDO RECEBIDO NO ANO: {Formato.Brl(model.RepasseLiquido)}")
+                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO NO ANO: {Formato.Brl(model.NetPayout)}")
                             .Bold().FontSize(11);
+                        resumo.Item().PaddingTop(2).Text(
+                            $"TOTAL TRANSFERIDO NO ANO (inclui encargos de terceiros): {Formato.Brl(model.TotalTransferred)}")
+                            .Bold().FontSize(9);
+                        resumo.Item().PaddingTop(3).Text(
+                            $"Rendimento tributável sujeito à declaração (IRPF/DIMOB): {Formato.Brl(model.TaxableIncome)}. " +
+                            $"Encargos de terceiros: {Formato.Brl(model.ThirdPartyCharges)} (não constituem rendimento).")
+                            .FontSize(8).FontColor(Colors.Grey.Darken2);
                     });
 
                     col.Item().PaddingTop(6).Text(
                         "Documento informativo emitido para fins de declaração de rendimentos do beneficiário. " +
+                        "O rendimento tributável corresponde aos aluguéis efetivamente recebidos menos a taxa de administração. " +
                         "Condomínio e IPTU são valores arrecadados em nome de terceiros (condomínio e órgão arrecadador) " +
                         "e não constituem rendimento. Este informe não substitui a declaração DIMOB apresentada à " +
                         "Receita Federal pela fonte pagadora.")

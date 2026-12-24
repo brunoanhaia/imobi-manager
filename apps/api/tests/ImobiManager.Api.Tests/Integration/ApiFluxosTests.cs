@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using ImobiManager.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -39,6 +42,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
 
         var eu = await ApiFixture.GetJsonAsync(client, "/api/auth/me");
 
+        Assert.True(eu.GetProperty("id").GetInt32() > 0); // "sub" claim mapped → NameIdentifier
         Assert.Equal("Administrador", eu.GetProperty("nome").GetString());
         Assert.Equal("Admin", eu.GetProperty("role").GetString());
     }
@@ -303,6 +307,16 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         // Download audita e entrega o arquivo.
         var download = await admin.GetAsync($"/api/documentos/{documento.GetProperty("id").GetInt32()}/download");
         Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+
+        // Audit records the real authenticated user id (not 0).
+        var adminId = (await ApiFixture.GetJsonAsync(admin, "/api/auth/me")).GetProperty("id").GetInt32();
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var documentId = documento.GetProperty("id").GetInt32();
+        var storedDocument = await db.Documentos.AsNoTracking().SingleAsync(d => d.Id == documentId);
+        Assert.Equal(adminId, storedDocument.AnalisadoPorId);
+        var access = await db.DocumentoAcessos.AsNoTracking().SingleAsync(a => a.DocumentoId == documentId);
+        Assert.Equal(adminId, access.UsuarioId);
     }
 
     [Fact]

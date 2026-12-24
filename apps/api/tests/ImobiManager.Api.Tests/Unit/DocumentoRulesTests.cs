@@ -91,4 +91,47 @@ public class DocumentoRulesTests
             DocumentoRules.TiposExigidos(PapelPessoa.Locatario),
             DocumentoRules.TiposExigidos(PapelPessoa.Fiador));
     }
+
+    [Theory]
+    [InlineData(PapelPessoa.Locatario | PapelPessoa.Fiador)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Locatario)]
+    [InlineData(PapelPessoa.Locatario | PapelPessoa.Corretor)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Fiador | PapelPessoa.Corretor)]
+    public void CombinedRolesWithTenantOrGuarantor_RequireDocuments(PapelPessoa role)
+    {
+        var pending = DocumentoRules.Pendencias(role, new List<Documento>(), Hoje);
+
+        Assert.Equal(5, pending.Count);
+        Assert.Contains(DocumentoTipo.RG, pending);
+        Assert.Contains(DocumentoTipo.CNH, pending);
+        Assert.Contains(DocumentoTipo.CPF, pending);
+        Assert.Contains(DocumentoTipo.ComprovanteResidencia, pending);
+        Assert.Contains(DocumentoTipo.ComprovanteRenda, pending);
+    }
+
+    [Theory]
+    [InlineData(PapelPessoa.Nenhum)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Corretor)]
+    public void CombinedRolesWithoutTenantOrGuarantor_RequireNoDocuments(PapelPessoa role)
+    {
+        Assert.Empty(DocumentoRules.TiposExigidos(role));
+        Assert.Empty(DocumentoRules.Pendencias(role, new List<Documento>(), Hoje));
+    }
+
+    [Fact]
+    public void CombinedRole_ApprovedDocuments_ClearPendingItems()
+    {
+        var docs = new List<Documento>
+        {
+            Doc(DocumentoTipo.CNH),
+            Doc(DocumentoTipo.CPF),
+            Doc(DocumentoTipo.ComprovanteResidencia),
+            Doc(DocumentoTipo.ComprovanteRenda),
+        };
+
+        var pending = DocumentoRules.Pendencias(
+            PapelPessoa.Proprietario | PapelPessoa.Locatario | PapelPessoa.Fiador, docs, Hoje);
+
+        Assert.Empty(pending);
+    }
 }
