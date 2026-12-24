@@ -1,4 +1,10 @@
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -23,8 +29,22 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
         return json.GetProperty("id").GetInt32();
     }
 
+    // Validly signed token issued before TokenVersion existed: no "ver" claim.
+    private static string SignedTokenWithoutVersion(int userId)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFixture.JwtSecret));
+        var token = new JwtSecurityToken(
+            issuer: "imobi-manager",
+            audience: "imobi-manager",
+            claims: [new Claim(JwtRegisteredClaimNames.Sub, userId.ToString(CultureInfo.InvariantCulture))],
+            notBefore: DateTime.UtcNow,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
     [Fact]
-    public async Task Deactivation_RevokesIssuedToken()
+    public async Task Deactivation_RevokesIssuedToken_AndReactivationKeepsItRevoked()
     {
         var email = $"deactivated-{Guid.NewGuid():N}@imobi.test";
         var id = await CriarUsuarioAsync(email, "SenhaInicial123");
@@ -35,8 +55,27 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
         var resposta = await admin.PutAsync($"/api/usuarios/{id}",
             ApiFixture.Json(new { nome = "Revocation Test", role = "Corretor", ativo = false }));
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
-
         Assert.Equal(HttpStatusCode.Unauthorized, (await userClient.GetAsync("/api/auth/me")).StatusCode);
+
+        var reativado = await admin.PutAsync($"/api/usuarios/{id}",
+            ApiFixture.Json(new { nome = "Revocation Test", role = "Corretor", ativo = true }));
+        Assert.Equal(HttpStatusCode.OK, reativado.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await userClient.GetAsync("/api/auth/me")).StatusCode);
+
+        var relogged = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        Assert.Equal(HttpStatusCode.OK, (await relogged.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TokenWithoutVersionClaim_IsRejected()
+    {
+        var email = $"legacy-{Guid.NewGuid():N}@imobi.test";
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
+        var client = _api.Client();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", SignedTokenWithoutVersion(id));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
     }
 
     [Fact]

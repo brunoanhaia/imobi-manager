@@ -118,8 +118,10 @@ public class UsuarioService(AppDbContext db)
             throw new ConflictException("Não é possível desativar ou rebaixar o único Admin ativo.");
 
         // Revokes every token issued before a role change or deactivation.
+        // Atomic increment so concurrent updates cannot overwrite each other's bump.
         if (usuario.Role != role || (usuario.Ativo && !dto.Ativo))
-            usuario.TokenVersion++;
+            await db.Usuarios.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
         usuario.Nome = nome;
         usuario.Role = role;
         usuario.Ativo = dto.Ativo;
@@ -133,7 +135,9 @@ public class UsuarioService(AppDbContext db)
             ?? throw new NotFoundException("Usuário não encontrado.");
         ValidarSenha(dto.NovaSenha);
         usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
-        usuario.TokenVersion++; // revokes every token issued under the previous password
+        // Atomic increment revokes every token issued under the previous password.
+        await db.Usuarios.Where(u => u.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
         await db.SaveChangesAsync();
     }
 }

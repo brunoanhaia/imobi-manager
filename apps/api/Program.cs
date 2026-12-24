@@ -116,7 +116,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     : await db.Usuarios.AsNoTracking()
                         .Where(u => u.Id == id)
                         .Select(u => new { u.TokenVersion, u.Ativo })
-                        .FirstOrDefaultAsync();
+                        .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
                 if (session is null || !SessionToken.IsCurrent(ctx.Principal, session.TokenVersion, session.Ativo))
                     ctx.Fail("Session revoked. Sign in again.");
             }

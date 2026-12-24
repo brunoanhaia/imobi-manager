@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 
 namespace ImobiManager.Api.Auth;
@@ -15,12 +16,18 @@ public static class SessionToken
     public static int? UserId(ClaimsPrincipal? principal) =>
         int.TryParse(
             principal?.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal?.FindFirstValue("sub"),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
             out var id)
             ? id
             : null;
 
     public static bool IsCurrent(ClaimsPrincipal? principal, int tokenVersion, bool ativo) =>
         ativo &&
-        int.TryParse(principal?.FindFirstValue(VersionClaim), out var version) &&
+        int.TryParse(
+            principal?.FindFirstValue(VersionClaim),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var version) &&
         version == tokenVersion;
 }

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthApi } from '../api/endpoints';
+import { TOKEN_KEY, USER_KEY } from '../api/client';
 import type { UsuarioLogado } from '../api/types';
 
 interface AuthContextValue {
@@ -11,9 +12,6 @@ interface AuthContextValue {
   hasRole: (...roles: UsuarioLogado['role'][]) => boolean;
 }
 
-const TOKEN_KEY = 'imobi_token';
-const USER_KEY = 'imobi_user';
-
 const AuthContext = createContext<AuthContextValue>({} as AuthContextValue);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -21,6 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
   const [validating, setValidating] = useState(() => !!localStorage.getItem(TOKEN_KEY));
   const usuarioRef = useRef<UsuarioLogado | null>(null);
+  const validationSeqRef = useRef(0); // drops stale /auth/me responses from superseded validations
 
   const applySession = useCallback((next: UsuarioLogado | null) => {
     usuarioRef.current = next;
@@ -28,25 +27,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearSession = useCallback(() => {
+    validationSeqRef.current++;
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     queryClient.clear();
     applySession(null);
+    setValidating(false);
   }, [applySession, queryClient]);
 
   // Confirms the stored session against the API (revocation, expiry, role change, deactivation).
   const validateSession = useCallback(async () => {
+    const seq = ++validationSeqRef.current;
     try {
       const me = await AuthApi.me();
+      if (seq !== validationSeqRef.current) return;
       const previous = usuarioRef.current;
       if (previous && previous.id !== me.id) queryClient.clear(); // another account took over this tab's storage
       const payload = JSON.stringify(me);
       if (localStorage.getItem(USER_KEY) !== payload) localStorage.setItem(USER_KEY, payload);
       applySession(me);
     } catch {
+      if (seq !== validationSeqRef.current) return;
+      // Fail closed: any /auth/me failure (401, 5xx or network error) clears the stored session.
+      // Trade-off: a brief API outage signs users out when they refresh, but an unverified token is never kept.
       clearSession();
     } finally {
-      setValidating(false);
+      if (seq === validationSeqRef.current) setValidating(false);
     }
   }, [applySession, clearSession, queryClient]);
 
@@ -75,10 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, senha: string) => {
     const result = await AuthApi.login(email, senha);
+    validationSeqRef.current++; // invalidates any in-flight /auth/me from a previous session
     queryClient.clear(); // drops anything cached from a previous session in this tab
     localStorage.setItem(TOKEN_KEY, result.token);
     localStorage.setItem(USER_KEY, JSON.stringify(result.usuario));
     applySession(result.usuario);
+    setValidating(false);
   }, [applySession, queryClient]);
 
   const logout = clearSession;
