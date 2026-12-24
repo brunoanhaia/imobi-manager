@@ -162,11 +162,19 @@ export default function PessoaDetail() {
   const [uploadTipo, setUploadTipo] = useState<DocumentoTipo | null>(null);
 
   const pessoaId = Number(id);
-  const { data: pessoa } = useQuery({ queryKey: ['pessoa', pessoaId], queryFn: () => PessoasApi.obter(pessoaId) });
-  const { data: checklist } = useQuery({ queryKey: ['pessoa', pessoaId, 'checklist'], queryFn: () => PessoasApi.checklist(pessoaId) });
-  const { data: documentos } = useQuery({ queryKey: ['pessoa', pessoaId, 'documentos'], queryFn: () => PessoasApi.documentos(pessoaId) });
-
+  // RBAC: checklist and document history are restricted to Admin/Corretor (RF-AUT-03).
   const podeAnalisar = hasRole('Admin', 'Corretor');
+  const { data: pessoa } = useQuery({ queryKey: ['pessoa', pessoaId], queryFn: () => PessoasApi.obter(pessoaId) });
+  const { data: checklist } = useQuery({
+    queryKey: ['pessoa', pessoaId, 'checklist'],
+    queryFn: () => PessoasApi.checklist(pessoaId),
+    enabled: podeAnalisar,
+  });
+  const { data: documentos } = useQuery({
+    queryKey: ['pessoa', pessoaId, 'documentos'],
+    queryFn: () => PessoasApi.documentos(pessoaId),
+    enabled: podeAnalisar,
+  });
   const baixarDoc = useMutation({
     mutationFn: (docId: number) => DocumentosApi.baixar(docId),
     onError: (e) => toast.error(apiError(e).title),
@@ -274,35 +282,37 @@ export default function PessoaDetail() {
         </PageCard>
       )}
 
-      <PageCard titulo="Histórico de documentos">
-        <TabelaResponsiva
-          rowKey="id"
-          dados={documentos ?? []}
-          tituloCartao={(d) => (
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-              <span>{DOC_TIPO[d.tipo]}</span>
-              <Chip size="small" label={DOC_STATUS[d.status]} color={docStatusColor(d.status)} />
-            </Stack>
-          )}
-          colunas={[
-            { title: 'Tipo', dataIndex: 'tipo', render: (t: DocumentoTipo) => DOC_TIPO[t] },
-            { title: 'Status', dataIndex: 'status', render: (s: DocumentoStatus) => <Chip size="small" label={DOC_STATUS[s]} color={docStatusColor(s)} /> },
-            { title: 'Arquivo', dataIndex: 'nomeArquivoOriginal' },
-            { title: 'Enviado', dataIndex: 'enviadoEm', render: dtHora },
-            { title: 'Analisado', dataIndex: 'analisadoEm', render: (v, r) => (v ? `${dtHora(v)} — ${r.analisadoPorNome ?? ''}` : '—') },
-            { title: 'Validade', dataIndex: 'validade', render: (v: string | null) => (v ? dt(v) : '—') },
-            {
-              title: 'Ações',
-              render: (_: unknown, d: Documento) => (
-                <Stack direction="row" spacing={1}>
-                  <Button size="small" startIcon={<DownloadIcon />} onClick={() => baixarDoc.mutate(d.id)}>abrir</Button>
-                  {podeAnalisar && d.status !== 'aprovado' && <Button size="small" onClick={() => setAnalise(d)}>analisar</Button>}
-                </Stack>
-              ),
-            },
-          ]}
-        />
-      </PageCard>
+      {podeAnalisar && (
+        <PageCard titulo="Histórico de documentos">
+          <TabelaResponsiva
+            rowKey="id"
+            dados={documentos ?? []}
+            tituloCartao={(d) => (
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                <span>{DOC_TIPO[d.tipo]}</span>
+                <Chip size="small" label={DOC_STATUS[d.status]} color={docStatusColor(d.status)} />
+              </Stack>
+            )}
+            colunas={[
+              { title: 'Tipo', dataIndex: 'tipo', render: (t: DocumentoTipo) => DOC_TIPO[t] },
+              { title: 'Status', dataIndex: 'status', render: (s: DocumentoStatus) => <Chip size="small" label={DOC_STATUS[s]} color={docStatusColor(s)} /> },
+              { title: 'Arquivo', dataIndex: 'nomeArquivoOriginal' },
+              { title: 'Enviado', dataIndex: 'enviadoEm', render: dtHora },
+              { title: 'Analisado', dataIndex: 'analisadoEm', render: (v, r) => (v ? `${dtHora(v)} — ${r.analisadoPorNome ?? ''}` : '—') },
+              { title: 'Validade', dataIndex: 'validade', render: (v: string | null) => (v ? dt(v) : '—') },
+              {
+                title: 'Ações',
+                render: (_: unknown, d: Documento) => (
+                  <Stack direction="row" spacing={1}>
+                    <Button size="small" startIcon={<DownloadIcon />} onClick={() => baixarDoc.mutate(d.id)}>abrir</Button>
+                    {podeAnalisar && d.status !== 'aprovado' && <Button size="small" onClick={() => setAnalise(d)}>analisar</Button>}
+                  </Stack>
+                ),
+              },
+            ]}
+          />
+        </PageCard>
+      )}
 
       <AnaliseModal documento={analise} onClose={() => setAnalise(null)} />
       {uploadAberto && (
