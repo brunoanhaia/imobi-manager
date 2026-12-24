@@ -97,7 +97,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         return (vencendo.Count, atrasadas.Count, enviadas);
     }
 
-    private async Task<NotificationLog?> TryClaimAsync(int mensalidadeId, NotificationType type, DateOnly date)
+    internal async Task<NotificationLog?> TryClaimAsync(int mensalidadeId, NotificationType type, DateOnly date)
     {
         var log = new NotificationLog { MensalidadeId = mensalidadeId, Type = type, Date = date };
         db.NotificationLogs.Add(log);
@@ -114,7 +114,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
     }
 
     // ponytail: claim-before-send is at-most-once; a crash after the claim skips that notice until the next day.
-    private async Task ReleaseClaimAsync(NotificationLog log)
+    internal async Task ReleaseClaimAsync(NotificationLog log)
     {
         db.NotificationLogs.Remove(log);
         await db.SaveChangesAsync();

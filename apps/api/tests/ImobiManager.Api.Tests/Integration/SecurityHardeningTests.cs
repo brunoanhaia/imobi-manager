@@ -1,4 +1,11 @@
 using System.Net;
+using ImobiManager.Api.Data;
+using ImobiManager.Api.Domain;
+using ImobiManager.Api.Notificacoes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -58,6 +65,26 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
         var respostaCorreta = await client.PostAsync("/api/auth/login", ApiFixture.Json(new { email, senha }));
 
         Assert.Equal(HttpStatusCode.OK, respostaCorreta.StatusCode);
+    }
+
+    [Fact]
+    public async Task NotificationClaim_IsUniqueUntilReleased()
+    {
+        using var scope = _api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var service = new NotificacaoService(db, Options.Create(new SmtpOptions()),
+            NullLogger<NotificacaoService>.Instance);
+        var mensalidadeId = await db.Mensalidades.Select(m => m.Id).FirstAsync();
+        var date = new DateOnly(2099, 1, 2);
+
+        var claim = await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date);
+        Assert.NotNull(claim);
+        Assert.Null(await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date));
+
+        await service.ReleaseClaimAsync(claim!);
+        var retry = await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date);
+        Assert.NotNull(retry);
+        await service.ReleaseClaimAsync(retry!);
     }
 
     [Fact]
