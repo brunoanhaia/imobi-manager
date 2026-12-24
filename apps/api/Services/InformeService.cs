@@ -91,7 +91,7 @@ public class InformeService(AppDbContext db, InformePdfGenerator pdf)
                     g.Key.Codigo, g.Key.Endereco, g.Key.Contrato,
                     composicoes.Sum(c => c.Aluguel),
                     composicoes.Sum(c => c.Condominio),
-                    composicoes.Sum(c => c.IPTU),
+                    composicoes.Sum(c => c.Iptu),
                     composicoes.Sum(c => c.TaxaAdministracao),
                     composicoes.Sum(c => c.Acrescimos));
             })
