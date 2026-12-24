@@ -1,3 +1,4 @@
+using ImobiManager.Api.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ImobiManager.Api.Dtos;
@@ -66,11 +67,11 @@ public class VistoriaFotosController(VistoriaService service) : ControllerBase
 {
     private readonly VistoriaService _service = service;
 
-    /// <summary>Conteúdo binário da foto do laudo.</summary>
+    /// <summary>Conteúdo binário da foto do laudo. Deterministic download name — never the upload's file name.</summary>
     [HttpGet("{fotoId:int}/arquivo")]
     public async Task<IActionResult> Foto(int fotoId)
     {
-        var (stream, contentType, nomeArquivo) = await _service.ObterFotoAsync(fotoId);
-        return File(stream, contentType, nomeArquivo);
+        var (stream, contentType) = await _service.ObterFotoAsync(fotoId);
+        return File(stream, contentType, $"foto-{fotoId}{FileSignature.ExtensionForContentType(contentType)}");
     }
 }

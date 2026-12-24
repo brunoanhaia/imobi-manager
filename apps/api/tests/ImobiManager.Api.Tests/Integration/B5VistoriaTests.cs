@@ -89,16 +89,24 @@ public class B5VistoriaTests : IClassFixture<ApiFixture>
         var vistoria = await ApiFixture.LerJsonAsync(criacao);
         var id = vistoria.GetProperty("id").GetInt32();
 
-        // Anexa foto (PNG de demonstração).
+        // Anexa foto (PNG real; o Content-Type do cliente é forjado e deve ser ignorado).
         using var form = new MultipartFormDataContent();
-        var png = new ByteArrayContent(Encoding.ASCII.GetBytes("%PNG-demo"));
-        png.Headers.ContentType = MediaTypeHeaderValue.Parse("image/png");
+        var png = new ByteArrayContent(ApiFixture.PngBytes());
+        png.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html");
         form.Add(png, "arquivos", "vistoria.png");
 
         var upload = await admin.PostAsync($"/api/vistorias/{id}/fotos", form);
         Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
         var fotos = await ApiFixture.LerJsonAsync(upload);
         Assert.Equal(1, fotos.GetArrayLength());
+        var fotoId = fotos[0].GetProperty("id").GetInt32();
+
+        // Download: tipo derivado dos magic bytes, nome determinístico e sem MIME sniffing.
+        var arquivo = await admin.GetAsync($"/api/vistorias/fotos/{fotoId}/arquivo");
+        Assert.Equal(HttpStatusCode.OK, arquivo.StatusCode);
+        Assert.Equal("image/png", arquivo.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", arquivo.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains($"foto-{fotoId}.png", arquivo.Content.Headers.ContentDisposition?.ToString());
 
         // Marca como realizada.
         var realizada = await admin.PutAsync($"/api/vistorias/{id}/realizada",

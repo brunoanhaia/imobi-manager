@@ -11,8 +11,8 @@ namespace ImobiManager.Api.Services;
 /// <summary>B5 — Vistorias de entrada/saída com laudo em PDF.</summary>
 public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfGenerator pdf, ICurrentUser currentUser)
 {
-    private static readonly string[] ExtensoesFoto = { ".jpg", ".jpeg", ".png", ".webp" };
     private const long TamanhoMaxFotoBytes = 8 * 1024 * 1024;
+    private const int MaxFotosPorLote = 10;
 
     public async Task<List<VistoriaDto>> ListarPorContratoAsync(int contratoId)
     {
@@ -95,26 +95,30 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
             ?? throw new NotFoundException("Vistoria não encontrada.");
         if (arquivos.Count == 0) throw new ValidationException("Nenhuma foto enviada.");
+        if (arquivos.Count > MaxFotosPorLote)
+            throw new ValidationException($"Envie no máximo {MaxFotosPorLote} fotos por vez.");
+
+        // Validate the whole batch before writing anything to storage (no orphan files on a bad item).
+        var validados = new List<(byte[] Content, FileKind Kind, string Name)>(arquivos.Count);
+        foreach (var arquivo in arquivos)
+        {
+            var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.PhotoKinds, TamanhoMaxFotoBytes);
+            validados.Add((content, kind, FileSignature.SafeDisplayName(arquivo.FileName)));
+        }
 
         var ordemBase = vistoria.Fotos.Count == 0 ? 0 : vistoria.Fotos.Max(f => f.Ordem) + 1;
         var novas = new List<VistoriaFoto>();
 
-        for (var i = 0; i < arquivos.Count; i++)
+        for (var i = 0; i < validados.Count; i++)
         {
-            var arquivo = arquivos[i];
-            var extensao = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
-            if (!ExtensoesFoto.Contains(extensao))
-                throw new ValidationException($"Foto '{arquivo.FileName}': formato inválido. Aceitos: JPG, PNG ou WEBP.");
-            if (arquivo.Length > TamanhoMaxFotoBytes)
-                throw new ValidationException($"Foto '{arquivo.FileName}' excede 8 MB.");
-
-            await using var stream = arquivo.OpenReadStream();
-            var key = await storage.SaveAsync($"vistorias/{vistoriaId}", arquivo.FileName, stream, arquivo.ContentType);
+            var (content, kind, name) = validados[i];
+            await using var stream = new MemoryStream(content);
+            var key = await storage.SaveAsync($"vistorias/{vistoriaId}", $"foto{FileSignature.Extension(kind)}", stream, FileSignature.ContentType(kind));
             var foto = new VistoriaFoto
             {
                 VistoriaId = vistoriaId,
                 StorageKey = key,
-                NomeArquivo = arquivo.FileName,
+                NomeArquivo = name,
                 Ordem = ordemBase + i,
             };
             novas.Add(foto);
@@ -135,12 +139,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         return pdf.Gerar(vistoria);
     }
 
-    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> ObterFotoAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId)
     {
         var foto = await db.VistoriaFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
             ?? throw new NotFoundException("Foto não encontrada.");
-        var (stream, contentType) = await storage.OpenReadAsync(foto.StorageKey);
-        return (stream, contentType, foto.NomeArquivo);
+        return await storage.OpenReadAsync(foto.StorageKey);
     }
 
     private IQueryable<Vistoria> QueryCompleta() => db.Vistorias.AsNoTracking()

@@ -39,7 +39,7 @@ public class MinioStorage(IOptions<StorageOptions> options) : IFileStorage
             .WithObject(storageKey)
             .WithCallbackStream(stream => stream.CopyTo(ms)));
         ms.Position = 0;
-        return (ms, "application/octet-stream");
+        return (ms, FileSignature.ContentTypeForKey(storageKey));
     }
 
     public async Task DeleteAsync(string storageKey)

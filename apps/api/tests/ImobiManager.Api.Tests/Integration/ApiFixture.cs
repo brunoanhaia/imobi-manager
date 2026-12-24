@@ -113,6 +113,10 @@ public class ApiFixture : WebApplicationFactory<Program>
     public static StringContent Json(object corpo) =>
         new(System.Text.Json.JsonSerializer.Serialize(corpo), MediaTypeHeaderValue.Parse("application/json"));
 
+    /// <summary>1x1 transparent PNG (real magic bytes and chunks) for upload tests.</summary>
+    public static byte[] PngBytes() =>
+        Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
     public static async Task<JsonElement> LerJsonAsync(HttpResponseMessage resposta)
     {
         var texto = await resposta.Content.ReadAsStringAsync();
