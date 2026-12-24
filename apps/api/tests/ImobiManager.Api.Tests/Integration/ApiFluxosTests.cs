@@ -25,12 +25,48 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     // ------------------------------------------------------------------ auth e RBAC
 
     [Fact]
-    public async Task Login_ComCredenciaisInvalidas_Retorna400Generico()
+    public async Task Login_ComCredenciaisInvalidas_Retorna401Generico()
     {
         var resposta = await _api.Client().PostAsync("/api/auth/login",
             ApiFixture.Json(new { email = "admin@imobiliaria.local", senha = "senha-errada" }));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        var json = await ApiFixture.LerJsonAsync(resposta);
+        Assert.Equal("E-mail ou senha inválidos.", json.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Login_EmailDesconhecido_RetornaMesmaResposta401()
+    {
+        var resposta = await _api.Client().PostAsync("/api/auth/login",
+            ApiFixture.Json(new { email = "ninguem@imobiliaria.local", senha = "qualquer-coisa" }));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        var json = await ApiFixture.LerJsonAsync(resposta);
+        Assert.Equal("E-mail ou senha inválidos.", json.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Login_UsuarioDesativado_Retorna401Generico()
+    {
+        var admin = await _api.ClienteAdminAsync();
+        var email = $"desativado-{Guid.NewGuid():N}@imobiliaria.local";
+        var senha = "senha-" + Guid.NewGuid().ToString("N");
+
+        var criado = await admin.PostAsync("/api/usuarios",
+            ApiFixture.Json(new { nome = "Usuário Desativado", email, senha, role = "Corretor" }));
+        criado.EnsureSuccessStatusCode();
+        var id = (await ApiFixture.LerJsonAsync(criado)).GetProperty("id").GetInt32();
+
+        var desativado = await admin.PutAsync($"/api/usuarios/{id}",
+            ApiFixture.Json(new { nome = "Usuário Desativado", role = "Corretor", ativo = false }));
+        desativado.EnsureSuccessStatusCode();
+
+        // Senha correta em conta desativada responde igual a credencial inválida (sem enumeração).
+        var resposta = await _api.Client().PostAsync("/api/auth/login",
+            ApiFixture.Json(new { email, senha }));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
         var json = await ApiFixture.LerJsonAsync(resposta);
         Assert.Equal("E-mail ou senha inválidos.", json.GetProperty("title").GetString());
     }

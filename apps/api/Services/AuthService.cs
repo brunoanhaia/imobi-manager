@@ -4,19 +4,21 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Services;
 
-public class AuthService(AppDbContext db, IJwtTokenService jwt, IOptions<JwtOptions> jwtOptions)
+public class AuthService(AppDbContext db, IJwtTokenService jwt)
 {
+    // Verified against when the e-mail is unknown so that both paths cost one BCrypt hash.
+    private static readonly string DummySenhaHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLower());
-        if (usuario is null || !BCrypt.Net.BCrypt.Verify(request.Senha, usuario.SenhaHash))
-            throw new ValidationException("E-mail ou senha inválidos.");
-        if (!usuario.Ativo)
-            throw new ValidationException("Usuário desativado. Contate o administrador.");
+        var senhaConfere = BCrypt.Net.BCrypt.Verify(request.Senha, usuario?.SenhaHash ?? DummySenhaHash);
+        // Unknown e-mail, wrong password and deactivated account answer the same (401) to avoid enumerating users.
+        if (usuario is null || !senhaConfere || !usuario.Ativo)
+            throw new UnauthorizedException("E-mail ou senha inválidos.");
 
         var token = jwt.GerarToken(usuario);
         return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
