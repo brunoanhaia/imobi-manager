@@ -16,7 +16,14 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
     private ClaimsPrincipal? Principal => accessor.HttpContext?.User;
 
-    public int Id => int.Parse(Principal?.FindFirstValue("sub") ?? "0");
+    // O handler remapeia "sub" → NameIdentifier (MapInboundClaims=true); o fallback cobre o mapa desligado.
+    public int Id =>
+        int.TryParse(
+            Principal?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Principal?.FindFirstValue("sub"),
+            out var id)
+            ? id
+            : 0;
+
     public string Nome => Principal?.FindFirstValue("nome") ?? string.Empty;
     public string Email => Principal?.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
 
@@ -25,7 +32,9 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
         {
             "Admin" => UsuarioRole.Admin,
             "Financeiro" => UsuarioRole.Financeiro,
-            _ => UsuarioRole.Corretor
+            "Corretor" => UsuarioRole.Corretor,
+            var outra => throw new InvalidOperationException(
+                $"Claim de perfil ausente ou inválida no token: '{outra ?? "(ausente)"}'.")
         };
 }
 
