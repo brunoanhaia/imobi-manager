@@ -27,11 +27,13 @@ public class PessoasController(PessoaService service, DocumentoService documento
 
     /// <summary>Checklist de análise cadastral da pessoa (RF-DOC-02).</summary>
     [HttpGet("{id:int}/checklist")]
+    [Authorize(Roles = "Admin,Corretor")]
     public async Task<ActionResult<ChecklistDto>> Checklist(int id)
         => Ok(await documentos.ChecklistAsync(id));
 
     /// <summary>Histórico completo de documentos enviados pela pessoa.</summary>
     [HttpGet("{id:int}/documentos")]
+    [Authorize(Roles = "Admin,Corretor")]
     public async Task<ActionResult<IReadOnlyList<DocumentoDto>>> Documentos(int id)
         => Ok(await documentos.ListarPorPessoaAsync(id));
 

@@ -60,7 +60,7 @@ public class VistoriasDetalheController(VistoriaService service) : ControllerBas
 }
 
 [ApiController]
-[Authorize]
+[Authorize(Roles = "Admin,Corretor")]
 [Route("api/vistorias/fotos")]
 public class VistoriaFotosController(VistoriaService service) : ControllerBase
 {
