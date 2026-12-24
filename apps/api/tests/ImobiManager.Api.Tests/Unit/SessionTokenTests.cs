@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using ImobiManager.Api.Auth;
 using ImobiManager.Api.Domain;
+using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Unit;
@@ -76,10 +77,24 @@ public class SessionTokenTests
             Id = 42, Nome = "Admin", Email = "admin@test.local", Role = UsuarioRole.Admin, Ativo = true, TokenVersion = 5
         };
 
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(service.GerarToken(usuario));
+        var raw = service.GerarToken(usuario);
+        var handler = new JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(raw);
+        var principal = handler.ValidateToken(raw, new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = options.Emissor,
+            ValidateAudience = true,
+            ValidAudience = options.Emissor,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Secret)),
+            ClockSkew = TimeSpan.Zero
+        }, out _);
 
         Assert.Equal("42", jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
         Assert.Equal("5", jwt.Claims.Single(c => c.Type == SessionToken.VersionClaim).Value);
-        Assert.NotEmpty(Encoding.UTF8.GetBytes(jwt.RawData));
+        Assert.Equal(42, SessionToken.UserId(principal));
+        Assert.True(SessionToken.IsCurrent(principal, tokenVersion: 5, ativo: true));
     }
 }

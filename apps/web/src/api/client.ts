@@ -1,7 +1,6 @@
 import axios from 'axios';
 
 export const TOKEN_KEY = 'imobi_token';
-export const USER_KEY = 'imobi_user';
 
 export const api = axios.create({ baseURL: '/api' });
 
@@ -22,7 +21,6 @@ api.interceptors.response.use(
       const current = localStorage.getItem(TOKEN_KEY);
       if (!current || failed === `Bearer ${current}`) {
         localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
         if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
       }
     }

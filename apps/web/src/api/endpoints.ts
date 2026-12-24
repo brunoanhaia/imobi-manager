@@ -26,7 +26,7 @@ async function downloadBlob(path: string, filename: string) {
 export const AuthApi = {
   login: (email: string, senha: string) =>
     api.post<LoginResponse>('/auth/login', { email, senha }).then((r) => r.data),
-  me: () => api.get<UsuarioLogado>('/auth/me').then((r) => r.data),
+  me: () => api.get<UsuarioLogado>('/auth/me', { timeout: 10_000 }).then((r) => r.data),
 };
 
 // ---------------------------------------------------------------- pessoas
