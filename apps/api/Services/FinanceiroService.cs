@@ -150,7 +150,8 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         var c = m.Contrato!;
         var locatario = c.Partes
             .FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
-        var taxa = c.TaxaAdministracaoPercentual;
+        var composicao = CalculadoraFinanceira.Calcular(
+            m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, c.TaxaAdministracaoPercentual);
 
         int? diasAtraso = null;
         decimal? multaMora = null;
@@ -172,7 +173,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             m.Competencia, m.Vencimento,
             m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorTotal, m.Sequencia,
             m.Status, m.DataPagamento, m.ValorPago, m.FormaPagamento, m.Observacao,
-            Math.Round(m.ValorAluguel * (1 - taxa / 100m), 2, MidpointRounding.AwayFromZero),
+            composicao.RendimentoTributavel,
             diasAtraso, multaMora, jurosMora);
     }
 }

@@ -20,6 +20,9 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
         var locatario = c.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
         var competencia = $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}";
         var numeroRecibo = $"REC-{c.Numero}-{m.Sequencia:00}";
+        var composicao = CalculadoraFinanceira.Calcular(
+            m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, c.TaxaAdministracaoPercentual);
+        var desconto = m.ValorTotal - composicao.TotalRecebido;
 
         return Document.Create(container =>
         {
@@ -68,26 +71,40 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
 
                         tab.Cell().Element(Celula).Text($"{m.Sequencia:00}");
                         tab.Cell().Element(Celula).Text($"Aluguel — {competencia}");
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(m.ValorAluguel));
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Aluguel));
 
-                        if (m.ValorCondominio > 0)
+                        if (composicao.Condominio > 0)
                         {
                             tab.Cell().Element(Celula).Text(string.Empty);
                             tab.Cell().Element(Celula).Text("Taxa de condomínio");
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(m.ValorCondominio));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Condominio));
                         }
 
-                        if (m.ValorIptu > 0)
+                        if (composicao.Iptu > 0)
                         {
                             tab.Cell().Element(Celula).Text(string.Empty);
                             tab.Cell().Element(Celula).Text("IPTU");
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(m.ValorIptu));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Iptu));
+                        }
+
+                        if (composicao.Acrescimos > 0)
+                        {
+                            tab.Cell().Element(Celula).Text(string.Empty);
+                            tab.Cell().Element(Celula).Text("Mora e juros");
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Acrescimos));
                         }
 
                         tab.Cell().Element(Celula).Text(string.Empty);
                         tab.Cell().Element(Celula).Text("TOTAL RECEBIDO").Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(m.ValorPago ?? m.ValorTotal)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.TotalRecebido)).Bold();
                     });
+
+                    if (desconto > 0)
+                    {
+                        col.Item().PaddingTop(6).Text(
+                            $"Desconto concedido sobre o aluguel: {Formato.Brl(desconto)}.")
+                            .FontSize(9).FontColor(Colors.Grey.Darken2);
+                    }
 
                     col.Item().PaddingTop(8).Text(
                         $"Forma de pagamento: {NomeForma(m.FormaPagamento)}. " +
@@ -96,9 +113,10 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 
                     col.Item().PaddingTop(10).Text(
-                        $"Repasse ao proprietário ({imovel.Proprietario!.Nome}): valor líquido de " +
-                        $"{Formato.Brl(Math.Round(m.ValorAluguel * (1 - c.TaxaAdministracaoPercentual / 100m), 2))} " +
-                        $"(aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%).")
+                        $"Repasse ao proprietário ({imovel.Proprietario!.Nome}): rendimento líquido de " +
+                        $"{Formato.Brl(composicao.RendimentoTributavel)} " +
+                        $"(aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%); " +
+                        $"condomínio e IPTU são encargos de terceiros repassados sem retenção.")
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 
                     col.Item().PaddingTop(28).AlignCenter().Text("_____________________________");
