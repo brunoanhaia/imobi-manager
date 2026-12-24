@@ -36,7 +36,12 @@ Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
 (`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `ApiPublica__TokenFeeds`, `Seed__*`) e do
 Next.js (`NEXT_PUBLIC_*`, `API_TOKEN`).
 
-### Credenciais do seed
+### Credenciais do seed (apenas Development/Testing)
+
+O seed de demonstração só roda em `Development` e `Testing`; em qualquer outro
+ambiente a API apenas aplica migrations (e não cria o banco — `CREATE DATABASE`
+também é só de dev, então o usuário da aplicação não precisa de privilégio
+elevado).
 
 As senhas iniciais **não ficam no código**: vêm de `Seed__AdminPassword`,
 `Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (mínimo 8
@@ -54,6 +59,13 @@ A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__To
 precisam vir explicitamente de variáveis de ambiente — não há fallback no código.
 Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS
 terminado em reverse proxy.
+
+**Admin inicial**: banco novo de produção não recebe dados de demonstração. O
+primeiro Admin é criado no startup quando a tabela de usuários está vazia e
+`Bootstrap__AdminPassword` (mínimo 8 caracteres) está definido — e-mail opcional
+em `Bootstrap__AdminEmail` (padrão `admin@imobiliaria.local`). Remova
+`Bootstrap__AdminPassword` do ambiente depois do primeiro boot. Sem ele, a API
+loga um aviso de que não há usuários.
 
 ## Arquitetura (resumo — detalhes em `docs/requisitos.md`)
 
