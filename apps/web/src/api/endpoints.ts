@@ -3,7 +3,7 @@ import type {
   Checklist, Clausula, ClausulaInput, Contrato, ContratoInput, ContratoResumo,
   Dashboard, Documento, DocumentoStatus, DocumentoTipo, Foto, Imovel, ImovelInput,
   ImovelResumo, Lead, LeadManualInput, LeadResumo, LoginResponse, Mensalidade,
-  PagedResult, Pessoa, PessoaInput, PessoaResumo, Usuario, Vistoria, VistoriaFoto,
+  PagedResult, Pessoa, PessoaInput, PessoaResumo, Usuario, UsuarioLogado, Vistoria, VistoriaFoto,
   VistoriaInput,
 } from './types';
 
@@ -26,6 +26,7 @@ async function downloadBlob(path: string, filename: string) {
 export const AuthApi = {
   login: (email: string, senha: string) =>
     api.post<LoginResponse>('/auth/login', { email, senha }).then((r) => r.data),
+  me: () => api.get<UsuarioLogado>('/auth/me').then((r) => r.data),
 };
 
 // ---------------------------------------------------------------- pessoas
