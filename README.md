@@ -29,7 +29,7 @@ cd apps/web && npm install && cd ../..
 
 # 4. Site público (Fase 3 — sistema distinto)
 cd apps/site && npm install && cd ../..
-./scripts/dev-site.sh                   # http://localhost:3000
+./scripts/dev-site.sh                   # http://localhost:5175
 ```
 
 Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
