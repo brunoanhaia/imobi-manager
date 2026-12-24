@@ -10,14 +10,14 @@ namespace ImobiManager.Api.Services;
 public class AuthService(AppDbContext db, IJwtTokenService jwt)
 {
     // Verified against when the e-mail is unknown so that both paths cost one BCrypt hash.
-    private static readonly string DummySenhaHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLower());
-        var senhaConfere = BCrypt.Net.BCrypt.Verify(request.Senha, usuario?.SenhaHash ?? DummySenhaHash);
+        var passwordMatches = BCrypt.Net.BCrypt.Verify(request.Senha, usuario?.SenhaHash ?? DummyPasswordHash);
         // Unknown e-mail, wrong password and deactivated account answer the same (401) to avoid enumerating users.
-        if (usuario is null || !senhaConfere || !usuario.Ativo)
+        if (usuario is null || !passwordMatches || !usuario.Ativo)
             throw new UnauthorizedException("E-mail ou senha inválidos.");
 
         var token = jwt.GerarToken(usuario);
