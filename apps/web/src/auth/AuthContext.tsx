@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthApi } from '../api/endpoints';
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await AuthApi.me();
       if (seq !== validationSeqRef.current) return;
       const previous = usuarioRef.current;
-      if (previous && previous.id !== me.id) queryClient.clear(); // another account took over this tab's storage
+      if (previous && previous.id !== me.id) void queryClient.resetQueries(); // another account took over this tab's storage
       const payload = JSON.stringify(me);
       if (localStorage.getItem(USER_KEY) !== payload) localStorage.setItem(USER_KEY, payload);
       applySession(me);
@@ -98,7 +98,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(() => ({ usuario, login, logout, hasRole }), [usuario, login, logout, hasRole]);
   if (validating) return null; // avoids rendering protected routes before the stored token is confirmed
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  // Remount the route tree when the signed-in identity changes, so an account handoff (e.g. another
+  // tab signs in) cannot leave a form from the previous user mounted and submitting under the new token.
+  return (
+    <AuthContext.Provider value={value}>
+      <Fragment key={usuario?.id ?? 'anon'}>{children}</Fragment>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

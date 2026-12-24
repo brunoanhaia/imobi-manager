@@ -146,6 +146,7 @@ public class UsuariosAdminTests : IClassFixture<ApiFixture>
         }
         finally
         {
+            _api.InvalidateAdminToken(); // before cleanup: deactivating the seed admin revoked its token
             // Restaura o Admin do seed como único Admin ativo (demais testes dependem disso).
             await admin2.PutAsync($"/api/usuarios/{adminId}",
                 ApiFixture.Json(new { nome = "Administrador", role = "Admin", ativo = true }));
@@ -154,7 +155,6 @@ public class UsuariosAdminTests : IClassFixture<ApiFixture>
         }
 
         // Deactivating and reactivating the seed admin revoked its cached token (#16).
-        _api.InvalidateAdminToken();
         admin = await _api.ClienteAdminAsync();
         var usuarios = await ApiFixture.GetJsonAsync(admin, "/api/usuarios");
         var seed = usuarios.EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == adminId);

@@ -15,9 +15,15 @@ api.interceptors.response.use(
   (r) => r,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(USER_KEY);
-      if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+      // Ignore a 401 for a token that is no longer stored: a superseded request (e.g. an older /auth/me
+      // finishing after another tab signed in) must not wipe or redirect the newer session.
+      const failed = String((error.config?.headers as Record<string, unknown> | undefined)?.Authorization ?? '');
+      const current = localStorage.getItem(TOKEN_KEY);
+      if (!current || !failed || failed === `Bearer ${current}`) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(USER_KEY);
+        if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   },
