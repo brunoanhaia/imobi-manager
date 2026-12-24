@@ -14,22 +14,25 @@ public record PrestacaoModel(
     decimal CondominioRecebido,
     decimal IPTURecebido,
     decimal TaxaAdministracao,
-    decimal AcrescimosRecebidos,
+    decimal AdditionsReceived,
     decimal TotalAtrasado,
     decimal TotalEncargosMora,
     IReadOnlyList<PrestacaoImovel> Imoveis)
 {
-    /// <summary>Encargos de terceiros repassados (condomínio + IPTU): não constituem rendimento.</summary>
-    public decimal EncargosTerceiros => CondominioRecebido + IPTURecebido;
+    /// <summary>Third-party charges passed through (condominium + property tax): not income.</summary>
+    public decimal ThirdPartyCharges => CondominioRecebido + IPTURecebido;
 
-    /// <summary>Rendimento tributável do proprietário: aluguel recebido − taxa de administração.</summary>
-    public decimal RendimentoTributavel => AluguelRecebido - TaxaAdministracao;
+    /// <summary>Owner taxable income: rent received − administration fee.</summary>
+    public decimal TaxableIncome => AluguelRecebido - TaxaAdministracao;
 
-    /// <summary>Repasse líquido ao proprietário: rendimento tributável + acréscimos de mora.</summary>
-    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
+    /// <summary>Net payout to the owner: taxable income + late-payment additions.</summary>
+    public decimal NetPayout => TaxableIncome + AdditionsReceived;
 
-    /// <summary>Total transferido ao proprietário: repasse líquido + encargos de terceiros.</summary>
-    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
+    /// <summary>Legacy name kept for compatibility; use <see cref="NetPayout"/>.</summary>
+    public decimal RepasseLiquido => NetPayout;
+
+    /// <summary>Total transferred to the owner: net payout + third-party charges.</summary>
+    public decimal TotalTransferred => NetPayout + ThirdPartyCharges;
 }
 
 public record PrestacaoImovel(
@@ -46,7 +49,7 @@ public record PrestacaoLinha(
     decimal Aluguel,
     decimal Condominio,
     decimal IPTU,
-    decimal Acrescimos,
+    decimal Additions,
     string Status,
     decimal? MultaMora,
     decimal? JurosMora);
@@ -67,9 +70,8 @@ internal record PrestacaoMensalidade(
     decimal? ValorPago);
 
 /// <summary>
-/// B3 — Prestação de contas mensal ao proprietário: receitas da competência,
-/// taxa de administração, rendimento tributável, encargos de terceiros repassados
-/// e situação das pendências (com mora).
+/// B3 — Monthly statement to the owner: revenue for the period, administration fee,
+/// taxable income, third-party charges passed through and pending items (with late-payment charges).
 /// </summary>
 public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
 {
@@ -115,17 +117,17 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
         var recebidas = mensalidades.Where(m => m.Status == MensalidadeStatus.Pago).ToList();
         var atrasadas = mensalidades.Where(m => m.Status == MensalidadeStatus.Atrasado).ToList();
 
-        // Composição efetiva por parcela (ValorPago da baixa), taxa arredondada AwayFromZero por parcela.
-        var composicoes = recebidas.Select(Compor).ToList();
-        var aluguelRecebido = composicoes.Sum(c => c.Aluguel);
-        var condominioRecebido = composicoes.Sum(c => c.Condominio);
-        var iptuRecebido = composicoes.Sum(c => c.Iptu);
-        var taxaAdm = composicoes.Sum(c => c.TaxaAdministracao);
-        var acrescimosRecebidos = composicoes.Sum(c => c.Acrescimos);
+        // Effective composition per installment (ValorPago from settlement), fee rounded AwayFromZero per installment.
+        var compositions = recebidas.Select(Compose).ToList();
+        var aluguelRecebido = compositions.Sum(c => c.Rent);
+        var condominioRecebido = compositions.Sum(c => c.CondominiumFee);
+        var iptuRecebido = compositions.Sum(c => c.PropertyTax);
+        var taxaAdm = compositions.Sum(c => c.AdministrationFee);
+        var additionsReceived = compositions.Sum(c => c.Additions);
 
         var encargosMora = atrasadas.Sum(m =>
         {
-            var (_, multa, juros) = Mora.Calcular(m.Vencimento, Compor(m).TotalRecebido, hoje);
+            var (_, multa, juros) = Mora.Calcular(m.Vencimento, Compose(m).TotalReceived, hoje);
             return multa + juros;
         });
 
@@ -136,8 +138,8 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
             condominioRecebido,
             iptuRecebido,
             taxaAdm,
-            acrescimosRecebidos,
-            atrasadas.Sum(m => Compor(m).TotalRecebido),
+            additionsReceived,
+            atrasadas.Sum(m => Compose(m).TotalReceived),
             encargosMora,
             imoveis);
 
@@ -145,26 +147,26 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
         return (pdf.Gerar(model), nomeArquivo);
     }
 
-    private static ComposicaoFinanceira Compor(PrestacaoMensalidade m) =>
-        CalculadoraFinanceira.Calcular(m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, m.Taxa);
+    private static ParcelComposition Compose(PrestacaoMensalidade m) =>
+        FinancialCalculator.Calculate(m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, m.Taxa);
 
     private static PrestacaoLinha Linha(PrestacaoMensalidade m, DateOnly hoje, bool comMora)
     {
-        var comp = Compor(m);
+        var composition = Compose(m);
         decimal? multa = null, juros = null;
         if (comMora && m.Status == MensalidadeStatus.Atrasado)
         {
-            var (_, multaM, jurosM) = Mora.Calcular(m.Vencimento, comp.TotalRecebido, hoje);
+            var (_, multaM, jurosM) = Mora.Calcular(m.Vencimento, composition.TotalReceived, hoje);
             multa = multaM;
             juros = jurosM;
         }
         return new PrestacaoLinha(
             $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}",
             m.Vencimento.ToString("dd/MM/yyyy"),
-            comp.Aluguel,
-            comp.Condominio,
-            comp.Iptu,
-            comp.Acrescimos,
+            composition.Rent,
+            composition.CondominiumFee,
+            composition.PropertyTax,
+            composition.Additions,
             m.Status.ToString(),
             multa,
             juros);

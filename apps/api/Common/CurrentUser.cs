@@ -16,7 +16,7 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
     private ClaimsPrincipal? Principal => accessor.HttpContext?.User;
 
-    // O handler remapeia "sub" → NameIdentifier (MapInboundClaims=true); o fallback cobre o mapa desligado.
+    // The handler maps "sub" → NameIdentifier (MapInboundClaims=true); the fallback covers the mapping disabled.
     public int Id =>
         int.TryParse(
             Principal?.FindFirstValue(ClaimTypes.NameIdentifier) ?? Principal?.FindFirstValue("sub"),
@@ -33,8 +33,8 @@ public class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
             "Admin" => UsuarioRole.Admin,
             "Financeiro" => UsuarioRole.Financeiro,
             "Corretor" => UsuarioRole.Corretor,
-            var outra => throw new InvalidOperationException(
-                $"Claim de perfil ausente ou inválida no token: '{outra ?? "(ausente)"}'.")
+            var other => throw new InvalidOperationException(
+                $"Missing or invalid role claim in token: '{other ?? "(missing)"}'.")
         };
 }
 

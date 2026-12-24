@@ -75,13 +75,13 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         if (dataPagamento > hoje)
             throw new ValidationException("A data de pagamento não pode ser futura.");
 
-        var valorPago = CalculadoraFinanceira.Arredondar(dto.ValorPago ?? m.ValorTotal);
-        if (valorPago <= 0)
+        var amountPaid = FinancialCalculator.Round(dto.ValorPago ?? m.ValorTotal);
+        if (amountPaid <= 0)
             throw new ValidationException("O valor pago deve ser maior que zero.");
 
         m.Status = MensalidadeStatus.Pago;
         m.DataPagamento = dataPagamento;
-        m.ValorPago = valorPago;
+        m.ValorPago = amountPaid;
         m.FormaPagamento = dto.FormaPagamento;
         m.Observacao = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
         m.BaixadoPorId = currentUser.Id;
@@ -150,7 +150,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         var c = m.Contrato!;
         var locatario = c.Partes
             .FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
-        var composicao = CalculadoraFinanceira.Calcular(
+        var composition = FinancialCalculator.Calculate(
             m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, c.TaxaAdministracaoPercentual);
 
         int? diasAtraso = null;
@@ -173,7 +173,7 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             m.Competencia, m.Vencimento,
             m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorTotal, m.Sequencia,
             m.Status, m.DataPagamento, m.ValorPago, m.FormaPagamento, m.Observacao,
-            composicao.RepasseLiquido,
+            composition.NetPayout,
             diasAtraso, multaMora, jurosMora);
     }
 }

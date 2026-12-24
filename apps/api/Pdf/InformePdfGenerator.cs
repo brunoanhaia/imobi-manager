@@ -84,15 +84,15 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                             tab.Cell().Element(Celula).Text($"{imovel.Codigo} — {imovel.Endereco} ({imovel.ContratoNumero})", TextStyle.Default.FontSize(8.5f));
                             tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.Aluguel));
                             tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.TaxaAdm));
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.RendimentoTributavel));
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.EncargosTerceiros));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.TaxableIncome));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(imovel.ThirdPartyCharges));
                         }
 
                         tab.Cell().Element(Celula).Text("TOTAL").Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.AluguelRecebido)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.AluguelBruto)).Bold();
                         tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.TaxaAdministracao)).Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.RendimentoTributavel)).Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.EncargosTerceiros)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.TaxableIncome)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(model.ThirdPartyCharges)).Bold();
                     });
 
                     col.Item().PaddingTop(4).Background(Colors.Grey.Lighten3).Padding(10).Column(resumo =>
@@ -105,22 +105,22 @@ public class InformePdfGenerator(IOptions<EmpresaOptions> options)
                                 r.ConstantColumn(110).AlignRight().Text(Formato.Brl(valor));
                             });
                         }
-                        Linha("Aluguéis recebidos no ano", model.AluguelRecebido);
+                        Linha("Aluguéis recebidos no ano", model.AluguelBruto);
                         Linha("(−) Taxa de administração retida pela imobiliária", -model.TaxaAdministracao);
-                        Linha("= Rendimento tributável (aluguel − taxa)", model.RendimentoTributavel);
+                        Linha("= Rendimento tributável (aluguel − taxa)", model.TaxableIncome);
                         Linha("Condomínios repassados (encargos de terceiros, não tributáveis)", model.Condominios);
                         Linha("IPTU repassado (encargos de terceiros, não tributáveis)", model.IPTU);
-                        if (model.AcrescimosRecebidos != 0)
-                            Linha("Acréscimos recebidos (mora e juros)", model.AcrescimosRecebidos);
+                        if (model.AdditionsReceived != 0)
+                            Linha("Acréscimos recebidos (mora e juros)", model.AdditionsReceived);
                         resumo.Item().PaddingTop(6).BorderTop(0.5f).BorderColor(Colors.Grey.Darken1).PaddingTop(6)
-                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO NO ANO: {Formato.Brl(model.RepasseLiquido)}")
+                            .Text($"REPASSE LÍQUIDO AO PROPRIETÁRIO NO ANO: {Formato.Brl(model.NetPayout)}")
                             .Bold().FontSize(11);
                         resumo.Item().PaddingTop(2).Text(
-                            $"TOTAL TRANSFERIDO NO ANO (inclui encargos de terceiros): {Formato.Brl(model.TotalRepassado)}")
+                            $"TOTAL TRANSFERIDO NO ANO (inclui encargos de terceiros): {Formato.Brl(model.TotalTransferred)}")
                             .Bold().FontSize(9);
                         resumo.Item().PaddingTop(3).Text(
-                            $"Rendimento tributável sujeito à declaração (IRPF/DIMOB): {Formato.Brl(model.RendimentoTributavel)}. " +
-                            $"Encargos de terceiros: {Formato.Brl(model.EncargosTerceiros)} (não constituem rendimento).")
+                            $"Rendimento tributável sujeito à declaração (IRPF/DIMOB): {Formato.Brl(model.TaxableIncome)}. " +
+                            $"Encargos de terceiros: {Formato.Brl(model.ThirdPartyCharges)} (não constituem rendimento).")
                             .FontSize(8).FontColor(Colors.Grey.Darken2);
                     });
 

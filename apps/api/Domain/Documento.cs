@@ -49,7 +49,7 @@ public static class DocumentoRules
     /// </summary>
     public static List<DocumentoTipo> TiposExigidos(PapelPessoa papel)
     {
-        // PapelPessoa é [Flags]: usar bitwise para papéis combinados (ex.: Locatario | Fiador).
+        // PapelPessoa is [Flags]: use bitwise for combined roles (e.g. Locatario | Fiador).
         if ((papel & (PapelPessoa.Locatario | PapelPessoa.Fiador)) == 0) return new();
 
         return new()

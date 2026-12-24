@@ -97,29 +97,29 @@ public class DocumentoRulesTests
     [InlineData(PapelPessoa.Proprietario | PapelPessoa.Locatario)]
     [InlineData(PapelPessoa.Locatario | PapelPessoa.Corretor)]
     [InlineData(PapelPessoa.Proprietario | PapelPessoa.Fiador | PapelPessoa.Corretor)]
-    public void PapeisCombinadosComLocatarioOuFiador_ExigemDocumentos(PapelPessoa papel)
+    public void CombinedRolesWithTenantOrGuarantor_RequireDocuments(PapelPessoa role)
     {
-        var pendencias = DocumentoRules.Pendencias(papel, new List<Documento>(), Hoje);
+        var pending = DocumentoRules.Pendencias(role, new List<Documento>(), Hoje);
 
-        Assert.Equal(5, pendencias.Count);
-        Assert.Contains(DocumentoTipo.RG, pendencias);
-        Assert.Contains(DocumentoTipo.CNH, pendencias);
-        Assert.Contains(DocumentoTipo.CPF, pendencias);
-        Assert.Contains(DocumentoTipo.ComprovanteResidencia, pendencias);
-        Assert.Contains(DocumentoTipo.ComprovanteRenda, pendencias);
+        Assert.Equal(5, pending.Count);
+        Assert.Contains(DocumentoTipo.RG, pending);
+        Assert.Contains(DocumentoTipo.CNH, pending);
+        Assert.Contains(DocumentoTipo.CPF, pending);
+        Assert.Contains(DocumentoTipo.ComprovanteResidencia, pending);
+        Assert.Contains(DocumentoTipo.ComprovanteRenda, pending);
     }
 
     [Theory]
     [InlineData(PapelPessoa.Nenhum)]
     [InlineData(PapelPessoa.Proprietario | PapelPessoa.Corretor)]
-    public void PapeisCombinadosSemLocatarioNemFiador_NaoExigemDocumentos(PapelPessoa papel)
+    public void CombinedRolesWithoutTenantOrGuarantor_RequireNoDocuments(PapelPessoa role)
     {
-        Assert.Empty(DocumentoRules.TiposExigidos(papel));
-        Assert.Empty(DocumentoRules.Pendencias(papel, new List<Documento>(), Hoje));
+        Assert.Empty(DocumentoRules.TiposExigidos(role));
+        Assert.Empty(DocumentoRules.Pendencias(role, new List<Documento>(), Hoje));
     }
 
     [Fact]
-    public void PapelCombinado_DocumentosAprovados_ZeramPendencias()
+    public void CombinedRole_ApprovedDocuments_ClearPendingItems()
     {
         var docs = new List<Documento>
         {
@@ -129,9 +129,9 @@ public class DocumentoRulesTests
             Doc(DocumentoTipo.ComprovanteRenda),
         };
 
-        var pendencias = DocumentoRules.Pendencias(
+        var pending = DocumentoRules.Pendencias(
             PapelPessoa.Proprietario | PapelPessoa.Locatario | PapelPessoa.Fiador, docs, Hoje);
 
-        Assert.Empty(pendencias);
+        Assert.Empty(pending);
     }
 }

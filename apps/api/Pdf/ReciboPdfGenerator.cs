@@ -20,9 +20,9 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
         var locatario = c.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—";
         var competencia = $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}";
         var numeroRecibo = $"REC-{c.Numero}-{m.Sequencia:00}";
-        var composicao = CalculadoraFinanceira.Calcular(
+        var composition = FinancialCalculator.Calculate(
             m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, c.TaxaAdministracaoPercentual);
-        var desconto = m.ValorTotal - composicao.TotalRecebido;
+        var difference = m.ValorTotal - composition.TotalReceived;
 
         return Document.Create(container =>
         {
@@ -71,38 +71,38 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
 
                         tab.Cell().Element(Celula).Text($"{m.Sequencia:00}");
                         tab.Cell().Element(Celula).Text($"Aluguel — {competencia}");
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Aluguel));
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composition.Rent));
 
-                        if (composicao.Condominio > 0)
+                        if (composition.CondominiumFee > 0)
                         {
                             tab.Cell().Element(Celula).Text(string.Empty);
                             tab.Cell().Element(Celula).Text("Taxa de condomínio");
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Condominio));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composition.CondominiumFee));
                         }
 
-                        if (composicao.Iptu > 0)
+                        if (composition.PropertyTax > 0)
                         {
                             tab.Cell().Element(Celula).Text(string.Empty);
                             tab.Cell().Element(Celula).Text("IPTU");
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Iptu));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composition.PropertyTax));
                         }
 
-                        if (composicao.Acrescimos > 0)
+                        if (composition.Additions > 0)
                         {
                             tab.Cell().Element(Celula).Text(string.Empty);
                             tab.Cell().Element(Celula).Text("Mora e juros");
-                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.Acrescimos));
+                            tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composition.Additions));
                         }
 
                         tab.Cell().Element(Celula).Text(string.Empty);
                         tab.Cell().Element(Celula).Text("TOTAL RECEBIDO").Bold();
-                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composicao.TotalRecebido)).Bold();
+                        tab.Cell().Element(Celula).AlignRight().Text(Formato.Brl(composition.TotalReceived)).Bold();
                     });
 
-                    if (desconto > 0)
+                    if (difference > 0)
                     {
                         col.Item().PaddingTop(6).Text(
-                            $"Diferença entre o valor devido e o recebido: {Formato.Brl(desconto)}.")
+                            $"Diferença entre o valor devido e o recebido: {Formato.Brl(difference)}.")
                             .FontSize(9).FontColor(Colors.Grey.Darken2);
                     }
 
@@ -112,12 +112,12 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
                         $"Vencimento: {m.Vencimento:dd/MM/yyyy}.")
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 
-                    var detalheRepasse = composicao.Acrescimos != 0
-                        ? $"rendimento tributável de {Formato.Brl(composicao.RendimentoTributavel)} + mora/juros de {Formato.Brl(composicao.Acrescimos)}"
-                        : $"rendimento tributável de {Formato.Brl(composicao.RendimentoTributavel)} (aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%)";
+                    var payoutDetail = composition.Additions != 0
+                        ? $"rendimento tributável de {Formato.Brl(composition.TaxableIncome)} + mora/juros de {Formato.Brl(composition.Additions)}"
+                        : $"rendimento tributável de {Formato.Brl(composition.TaxableIncome)} (aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%)";
                     col.Item().PaddingTop(10).Text(
                         $"Repasse líquido ao proprietário ({imovel.Proprietario!.Nome}): " +
-                        $"{Formato.Brl(composicao.RepasseLiquido)} ({detalheRepasse}); " +
+                        $"{Formato.Brl(composition.NetPayout)} ({payoutDetail}); " +
                         $"condomínio e IPTU são encargos de terceiros repassados sem retenção.")
                         .FontSize(9).FontColor(Colors.Grey.Darken2);
 

@@ -11,26 +11,27 @@ public record InformeModel(
     string ProprietarioNome,
     string? ProprietarioDocumento,
     int AnoCalendario,
-    decimal AluguelRecebido,
+    decimal AluguelBruto,
     decimal Condominios,
     decimal IPTU,
     decimal TaxaAdministracao,
-    decimal AcrescimosRecebidos,
+    decimal AdditionsReceived,
     IReadOnlyList<InformeImovel> Imoveis)
 {
-    public decimal AluguelBruto => AluguelRecebido;
+    /// <summary>Third-party charges passed through (condominium + property tax): not income.</summary>
+    public decimal ThirdPartyCharges => Condominios + IPTU;
 
-    /// <summary>Encargos de terceiros repassados (condomínio + IPTU): não constituem rendimento.</summary>
-    public decimal EncargosTerceiros => Condominios + IPTU;
+    /// <summary>Lessor taxable income: rent received − administration fee (IRPF/DIMOB).</summary>
+    public decimal TaxableIncome => AluguelBruto - TaxaAdministracao;
 
-    /// <summary>Rendimento tributável do locador: aluguel recebido − taxa de administração (IRPF/DIMOB).</summary>
-    public decimal RendimentoTributavel => AluguelRecebido - TaxaAdministracao;
+    /// <summary>Net payout to the owner: taxable income + late-payment additions.</summary>
+    public decimal NetPayout => TaxableIncome + AdditionsReceived;
 
-    /// <summary>Repasse líquido ao proprietário: rendimento tributável + acréscimos de mora.</summary>
-    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
+    /// <summary>Legacy name kept for compatibility; use <see cref="NetPayout"/>.</summary>
+    public decimal RepasseLiquido => NetPayout;
 
-    /// <summary>Total transferido ao proprietário: repasse líquido + encargos de terceiros.</summary>
-    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
+    /// <summary>Total transferred to the owner: net payout + third-party charges.</summary>
+    public decimal TotalTransferred => NetPayout + ThirdPartyCharges;
 }
 
 public record InformeImovel(
@@ -41,13 +42,15 @@ public record InformeImovel(
     decimal Condominio,
     decimal IPTU,
     decimal TaxaAdm,
-    decimal AcrescimosRecebidos)
+    decimal AdditionsReceived)
 {
-    public decimal EncargosTerceiros => Condominio + IPTU;
-    public decimal RendimentoTributavel => Aluguel - TaxaAdm;
-    public decimal RepasseLiquido => RendimentoTributavel + AcrescimosRecebidos;
-    public decimal TotalRepassado => RepasseLiquido + EncargosTerceiros;
-    public decimal Liquido => RepasseLiquido;
+    public decimal ThirdPartyCharges => Condominio + IPTU;
+    public decimal TaxableIncome => Aluguel - TaxaAdm;
+    public decimal NetPayout => TaxableIncome + AdditionsReceived;
+    public decimal TotalTransferred => NetPayout + ThirdPartyCharges;
+
+    /// <summary>Legacy name kept for compatibility; use <see cref="NetPayout"/>.</summary>
+    public decimal Liquido => NetPayout;
 }
 
 /// <summary>
@@ -91,16 +94,16 @@ public class InformeService(AppDbContext db, InformePdfGenerator pdf)
             .GroupBy(m => new { m.ImovelId, m.Codigo, m.Endereco, m.Contrato })
             .Select(g =>
             {
-                // Composição efetiva por parcela (ValorPago da baixa), arredondada AwayFromZero.
-                var composicoes = g.Select(m => CalculadoraFinanceira.Calcular(
+                // Effective composition per installment (ValorPago from settlement), rounded AwayFromZero.
+                var compositions = g.Select(m => FinancialCalculator.Calculate(
                     m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, m.Taxa)).ToList();
                 return new InformeImovel(
                     g.Key.Codigo, g.Key.Endereco, g.Key.Contrato,
-                    composicoes.Sum(c => c.Aluguel),
-                    composicoes.Sum(c => c.Condominio),
-                    composicoes.Sum(c => c.Iptu),
-                    composicoes.Sum(c => c.TaxaAdministracao),
-                    composicoes.Sum(c => c.Acrescimos));
+                    compositions.Sum(c => c.Rent),
+                    compositions.Sum(c => c.CondominiumFee),
+                    compositions.Sum(c => c.PropertyTax),
+                    compositions.Sum(c => c.AdministrationFee),
+                    compositions.Sum(c => c.Additions));
             })
             .ToList();
 
@@ -112,7 +115,7 @@ public class InformeService(AppDbContext db, InformePdfGenerator pdf)
             imoveis.Sum(i => i.Condominio),
             imoveis.Sum(i => i.IPTU),
             imoveis.Sum(i => i.TaxaAdm),
-            imoveis.Sum(i => i.AcrescimosRecebidos),
+            imoveis.Sum(i => i.AdditionsReceived),
             imoveis);
 
         var nomeArquivo = $"informe-rendimentos-{proprietarioId}-{anoCalendario:0000}.pdf";
