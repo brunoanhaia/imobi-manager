@@ -5,38 +5,38 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ImobiManager.Api</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
-    <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" />
-    <PackageReference Include="Hangfire.Core" Version="1.8.25" />
-    <PackageReference Include="Hangfire.PostgreSql" Version="1.21.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0"/>
+    <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25"/>
+    <PackageReference Include="Hangfire.Core" Version="1.8.25"/>
+    <PackageReference Include="Hangfire.PostgreSql" Version="1.21.1"/>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16"/>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16"/>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16"/>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16"/>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Minio" Version="7.0.0" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="QuestPDF" Version="2026.9.2" />
-    <PackageReference Include="Scalar.AspNetCore" Version="3.4.1" />
+    <PackageReference Include="Minio" Version="7.0.0"/>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4"/>
+    <PackageReference Include="QuestPDF" Version="2026.9.2"/>
+    <PackageReference Include="Scalar.AspNetCore" Version="3.4.1"/>
   </ItemGroup>
   <ItemGroup>
     <!-- Projeto de testes vive em tests/ — fora do compile e dos itens desta API -->
-    <Compile Remove="tests/**" />
-    <None Remove="tests/**" />
-    <Content Remove="tests/**" />
-    <EmbeddedResource Remove="tests/**" />
+    <Compile Remove="tests/**"/>
+    <None Remove="tests/**"/>
+    <Content Remove="tests/**"/>
+    <EmbeddedResource Remove="tests/**"/>
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="ImobiManager.Api.Tests" />
+    <InternalsVisibleTo Include="ImobiManager.Api.Tests"/>
   </ItemGroup>
 
 </Project>
