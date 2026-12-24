@@ -136,6 +136,65 @@ public class FileSignatureTests
     }
 
     [Fact]
+    public void Sanitize_JpegDropsMetadataAfterTheFirstScan()
+    {
+        // Baseline JPEG with APP1 inserted between the scan and EOI (plus appended bytes after EOI).
+        using var ms = new MemoryStream();
+        ms.Write(JpegSanitized, 0, JpegSanitized.Length - 2); // everything except EOI
+        ms.Write([0xFF, 0xE1, 0x00, 0x10]);                   // APP1
+        ms.Write(Encoding.ASCII.GetBytes("Exif\0\0GPS-data"));
+        ms.Write(JpegEoi);
+        ms.Write(Encoding.ASCII.GetBytes("trailing"));
+
+        var sanitized = FileSignature.Sanitize(ms.ToArray(), FileKind.Jpeg);
+
+        Assert.Equal(JpegSanitized, sanitized);
+    }
+
+    [Fact]
+    public void Sanitize_ProgressiveJpegKeepsInterScanStructureAndDropsMetadata()
+    {
+        var sanitized = FileSignature.Sanitize(ProgressiveJpegWithInterScanMetadata(), FileKind.Jpeg);
+
+        Assert.Equal(ProgressiveJpegSanitized, sanitized);
+        Assert.DoesNotContain("GPS", Encoding.ASCII.GetString(sanitized));
+        Assert.DoesNotContain("trailing", Encoding.ASCII.GetString(sanitized));
+    }
+
+    private static readonly byte[] JpegEoi = [0xFF, 0xD9];
+
+    private static byte[] ProgressiveJpegWithInterScanMetadata()
+    {
+        using var ms = new MemoryStream();
+        ms.Write([0xFF, 0xD8]);                              // SOI
+        ms.Write([0xFF, 0xE1, 0x00, 0x10]);                  // APP1 before scans
+        ms.Write(Encoding.ASCII.GetBytes("Exif\0\0GPS-data"));
+        ms.Write([0xFF, 0xDB, 0x00, 0x04, 0x00, 0x01]);      // DQT
+        ms.Write([0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02]);      // SOS scan 1
+        ms.Write([0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD0, 0x56]); // entropy: FF00 stuffing + RST0
+        ms.Write([0xFF, 0xC4, 0x00, 0x04, 0x00, 0x02]);      // DHT between scans
+        ms.Write([0xFF, 0xE1, 0x00, 0x10]);                  // APP1 between scans
+        ms.Write(Encoding.ASCII.GetBytes("Exif\0\0GPS-data"));
+        ms.Write([0xFF, 0xDA, 0x00, 0x04, 0x03, 0x04]);      // SOS scan 2
+        ms.Write([0x78, 0x90]);                              // entropy 2
+        ms.Write(JpegEoi);
+        ms.Write(Encoding.ASCII.GetBytes("trailing"));
+        return ms.ToArray();
+    }
+
+    private static readonly byte[] ProgressiveJpegSanitized =
+    [
+        0xFF, 0xD8,
+        0xFF, 0xDB, 0x00, 0x04, 0x00, 0x01,
+        0xFF, 0xDA, 0x00, 0x04, 0x01, 0x02,
+        0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD0, 0x56,
+        0xFF, 0xC4, 0x00, 0x04, 0x00, 0x02,
+        0xFF, 0xDA, 0x00, 0x04, 0x03, 0x04,
+        0x78, 0x90,
+        0xFF, 0xD9
+    ];
+
+    [Fact]
     public void Sanitize_PngDropsTextAndExifChunks()
     {
         var original = Png();
@@ -165,7 +224,81 @@ public class FileSignatureTests
         Assert.Equal(30 + 12, sanitized.Length);
     }
 
+    private static byte[] Webp(string fourcc, byte[] payload)
+    {
+        using var ms = new MemoryStream();
+        ms.Write(Encoding.ASCII.GetBytes("RIFF"));
+        ms.Write([0, 0, 0, 0]); // patched below
+        ms.Write(Encoding.ASCII.GetBytes("WEBP"));
+        ms.Write(Encoding.ASCII.GetBytes(fourcc));
+        ms.Write([(byte)payload.Length, 0, 0, 0]);
+        ms.Write(payload);
+        var bytes = ms.ToArray();
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), bytes.Length - 8);
+        return bytes;
+    }
+
+    [Fact]
+    public void Sanitize_WebpDropsBytesAfterDeclaredRiffSize()
+    {
+        var baseWebp = Webp("VP8L", [1, 2, 3, 4]);
+        // A 16-byte "JUNK" chunk appended after the declared RIFF boundary.
+        var withTrailing = baseWebp
+            .Concat(Encoding.ASCII.GetBytes("JUNK"))
+            .Concat(new byte[] { 12, 0, 0, 0 })
+            .Concat(Encoding.ASCII.GetBytes("trailing"))
+            .ToArray();
+        Assert.Equal(baseWebp.Length + 16, withTrailing.Length);
+
+        var sanitized = FileSignature.Sanitize(withTrailing, FileKind.Webp);
+
+        Assert.Equal(baseWebp, sanitized);
+        Assert.Equal(baseWebp.Length - 8, BinaryPrimitives.ReadInt32LittleEndian(sanitized.AsSpan(4, 4)));
+    }
+
+    [Theory]
+    [InlineData(0x7FFFFFFFu)]
+    [InlineData(0xFFFFFFFFu)]
+    [InlineData(0x80000000u)]
+    public void Sanitize_WebpRejectsOutOfRangeChunkLength(uint chunkLength)
+    {
+        var data = Webp("VP8 ", [1, 2, 3, 4]);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(16, 4), chunkLength);
+
+        Assert.Throws<ValidationException>(() => FileSignature.Sanitize(data, FileKind.Webp));
+    }
+
+    [Fact]
+    public void Sanitize_WebpRejectsTruncatedContainer()
+    {
+        var truncated = Webp("VP8L", [1, 2, 3, 4]);
+        BinaryPrimitives.WriteInt32LittleEndian(truncated.AsSpan(4, 4), 1000);
+        Assert.Throws<ValidationException>(() => FileSignature.Sanitize(truncated, FileKind.Webp));
+
+        var cut = Webp("VP8L", [1, 2, 3, 4])[..^1];
+        Assert.Throws<ValidationException>(() => FileSignature.Sanitize(cut, FileKind.Webp));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    [Fact]
+    public void SafeDisplayName_TruncationNeverSplitsSurrogatePair()
+    {
+        // Code unit 199 is a high surrogate: cutting at 200 would produce invalid UTF-16.
+        var splitCandidate = new string('a', 199) + "😀" + new string('b', 10) + ".png";
+        var safe = FileSignature.SafeDisplayName(splitCandidate);
+
+        Assert.Equal(199, safe.Length);
+        Assert.Equal(new string('a', 199), safe);
+        Assert.False(char.IsHighSurrogate(safe[^1]));
+        Assert.Equal(safe, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(safe)));
+
+        // Pair fully inside the first 200 code units is kept intact.
+        var inBounds = new string('a', 198) + "😀" + new string('b', 10) + ".png";
+        var cut = FileSignature.SafeDisplayName(inBounds);
+        Assert.Equal(200, cut.Length);
+        Assert.EndsWith("😀", cut);
+    }
 
     [Fact]
     public void SafeDisplayName_RemovesPathsAndControlChars()

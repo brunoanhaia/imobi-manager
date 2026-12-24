@@ -108,24 +108,36 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
 
         var ordemBase = vistoria.Fotos.Count == 0 ? 0 : vistoria.Fotos.Max(f => f.Ordem) + 1;
         var novas = new List<VistoriaFoto>();
+        var savedKeys = new List<string>(validados.Count);
 
-        for (var i = 0; i < validados.Count; i++)
+        try
         {
-            var (content, kind, name) = validados[i];
-            await using var stream = new MemoryStream(content);
-            var key = await storage.SaveAsync($"vistorias/{vistoriaId}", $"foto{FileSignature.Extension(kind)}", stream, FileSignature.ContentType(kind));
-            var foto = new VistoriaFoto
+            for (var i = 0; i < validados.Count; i++)
             {
-                VistoriaId = vistoriaId,
-                StorageKey = key,
-                NomeArquivo = name,
-                Ordem = ordemBase + i,
-            };
-            novas.Add(foto);
-            vistoria.Fotos.Add(foto);
+                var (content, kind, name) = validados[i];
+                await using var stream = new MemoryStream(content);
+                var key = await storage.SaveAsync($"vistorias/{vistoriaId}", $"foto{FileSignature.Extension(kind)}", stream, FileSignature.ContentType(kind));
+                savedKeys.Add(key);
+                var foto = new VistoriaFoto
+                {
+                    VistoriaId = vistoriaId,
+                    StorageKey = key,
+                    NomeArquivo = name,
+                    Ordem = ordemBase + i,
+                };
+                novas.Add(foto);
+                vistoria.Fotos.Add(foto);
+            }
+
+            await db.SaveChangesAsync();
+        }
+        catch
+        {
+            // A failed DB save must not leave files behind in storage.
+            await storage.DeleteAllQuietlyAsync(savedKeys);
+            throw;
         }
 
-        await db.SaveChangesAsync();
         return vistoria.Fotos.OrderBy(f => f.Ordem)
             .Select(f => new VistoriaFotoDto(f.Id, f.NomeArquivo, f.Ordem)).ToList();
     }

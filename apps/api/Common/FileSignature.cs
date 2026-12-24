@@ -107,7 +107,10 @@ public static class FileSignature
         var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/')).Trim();
         name = new string(name.Where(c => !char.IsControl(c)).ToArray());
         if (name.Length == 0) return "arquivo";
-        return name.Length <= 200 ? name : name[..200];
+        if (name.Length <= 200) return name;
+        // Never split a surrogate pair: that produces invalid UTF-16 and a failed DB write.
+        var cut = char.IsHighSurrogate(name[199]) ? 199 : 200;
+        return name[..cut];
     }
 
     private static string Label(FileKind kind) => kind switch
@@ -167,12 +170,21 @@ public static class FileSignature
             }
             i += length;
 
-            if (marker == 0xDA) // SOS: entropy-coded data follows; keep through EOI, drop anything appended after it
+            if (marker == 0xDA) // SOS: entropy-coded data follows; keep parsing markers after each scan
             {
-                var eoi = data.AsSpan(i).IndexOf(JpegEoi);
-                if (eoi < 0) throw Invalid();
-                output.Write(data, i, eoi + JpegEoi.Length);
-                return output.ToArray();
+                var start = i;
+                while (i < data.Length)
+                {
+                    if (data[i] != 0xFF) { i++; continue; }
+                    if (i + 1 >= data.Length) throw Invalid();
+                    var next = data[i + 1];
+                    // FF 00 is a stuffed literal 0xFF and RST0..RST7 belong to the scan;
+                    // anything else is the next marker (EOI, or DHT/SOS/APPn between scans).
+                    if (next == 0x00 || next is >= 0xD0 and <= 0xD7) { i += 2; continue; }
+                    break;
+                }
+                if (i >= data.Length) throw Invalid();
+                output.Write(data, start, i - start);
             }
         }
         throw Invalid();
@@ -201,32 +213,40 @@ public static class FileSignature
 
     private static byte[] SanitizeWebp(byte[] data)
     {
+        if (data.Length < 12) throw Invalid();
+        var riffSize = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(4, 4));
+        // Parse only the declared RIFF payload: trailing bytes after it are dropped.
+        if (riffSize < 4 || riffSize > (uint)(data.Length - 8)) throw Invalid();
+        var end = 8L + riffSize;
+
         using var output = new MemoryStream(data.Length);
         output.Write(data, 0, 12); // RIFF header; size patched before returning
-        var i = 12;
+        var i = 12L;
         var first = true;
-        while (i + 8 <= data.Length)
+        while (i < end)
         {
-            var fourcc = Encoding.ASCII.GetString(data, i, 4);
-            var length = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(i + 4, 4));
+            if (i + 8 > end) throw Invalid();
+            var at = (int)i;
+            var fourcc = Encoding.ASCII.GetString(data, at, 4);
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at + 4, 4));
             if (first && fourcc is not ("VP8 " or "VP8L" or "VP8X")) throw Invalid();
             first = false;
 
-            var padded = length + (length & 1);
-            if (length < 0 || i + 8L + padded > data.Length) throw Invalid();
+            var padded = (long)length + (length & 1);
+            if (i + 8 + padded > end) throw Invalid();
 
             if (!WebpMetadataChunks.Contains(fourcc))
             {
                 if (fourcc == "VP8X" && length >= 1)
                 {
                     // Clear the EXIF (0x08) and XMP (0x04) flags: those chunks are not written.
-                    output.Write(data, i, 8);
-                    output.WriteByte((byte)(data[i + 8] & ~0x0C));
-                    output.Write(data, i + 9, length - 1);
+                    output.Write(data, at, 8);
+                    output.WriteByte((byte)(data[at + 8] & ~0x0C));
+                    output.Write(data, at + 9, (int)length - 1);
                 }
                 else
                 {
-                    output.Write(data, i, 8 + length);
+                    output.Write(data, at, 8 + (int)length);
                 }
                 if (padded != length) output.WriteByte(0);
             }

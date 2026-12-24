@@ -110,29 +110,41 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
 
         var ordemBase = imovel.Fotos.Count == 0 ? 0 : imovel.Fotos.Max(f => f.Ordem) + 1;
         var novasFotos = new List<ImovelFoto>();
+        var savedKeys = new List<string>(validados.Count);
 
-        for (var i = 0; i < validados.Count; i++)
+        try
         {
-            var (content, kind, name) = validados[i];
-            await using var stream = new MemoryStream(content);
-            var key = await storage.SaveAsync($"imoveis/{imovelId}", $"foto{FileSignature.Extension(kind)}", stream, FileSignature.ContentType(kind));
-
-            var foto = new ImovelFoto
+            for (var i = 0; i < validados.Count; i++)
             {
-                ImovelId = imovelId,
-                StorageKey = key,
-                NomeArquivo = name,
-                Ordem = ordemBase + i
-            };
-            novasFotos.Add(foto);
-            imovel.Fotos.Add(foto);
+                var (content, kind, name) = validados[i];
+                await using var stream = new MemoryStream(content);
+                var key = await storage.SaveAsync($"imoveis/{imovelId}", $"foto{FileSignature.Extension(kind)}", stream, FileSignature.ContentType(kind));
+                savedKeys.Add(key);
+
+                var foto = new ImovelFoto
+                {
+                    ImovelId = imovelId,
+                    StorageKey = key,
+                    NomeArquivo = name,
+                    Ordem = ordemBase + i
+                };
+                novasFotos.Add(foto);
+                imovel.Fotos.Add(foto);
+            }
+
+            // Primeira foto do imóvel vira capa automaticamente.
+            if (!imovel.Fotos.Any(f => f.Capa) && novasFotos.Count > 0)
+                novasFotos[0].Capa = true;
+
+            await db.SaveChangesAsync();
+        }
+        catch
+        {
+            // A failed DB save must not leave files behind in storage.
+            await storage.DeleteAllQuietlyAsync(savedKeys);
+            throw;
         }
 
-        // Primeira foto do imóvel vira capa automaticamente.
-        if (!imovel.Fotos.Any(f => f.Capa) && novasFotos.Count > 0)
-            novasFotos[0].Capa = true;
-
-        await db.SaveChangesAsync();
         return imovel.Fotos.OrderBy(f => f.Ordem)
             .Select(f => new FotoDto(f.Id, f.NomeArquivo, f.Ordem, f.Capa)).ToList();
     }

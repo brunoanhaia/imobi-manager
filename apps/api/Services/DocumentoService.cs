@@ -100,22 +100,31 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
             throw new ValidationException("A validade do documento deve ser futura.");
 
         var contentType = FileSignature.ContentType(kind);
-        await using var stream = new MemoryStream(content);
-        var key = await storage.SaveAsync($"documentos/{pessoaId}", $"documento{FileSignature.Extension(kind)}", stream, contentType);
-
         var documento = new Documento
         {
             PessoaId = pessoaId,
             Tipo = tipo,
             NomeArquivoOriginal = FileSignature.SafeDisplayName(arquivo.FileName),
-            StorageKey = key,
             ContentType = contentType,
             TamanhoBytes = content.Length,
             Status = DocumentoStatus.EmAnalise,
             Validade = validade
         };
-        db.Documentos.Add(documento);
-        await db.SaveChangesAsync();
+
+        var savedKey = string.Empty;
+        try
+        {
+            await using var stream = new MemoryStream(content);
+            savedKey = await storage.SaveAsync($"documentos/{pessoaId}", $"documento{FileSignature.Extension(kind)}", stream, contentType);
+            documento.StorageKey = savedKey;
+            db.Documentos.Add(documento);
+            await db.SaveChangesAsync();
+        }
+        catch
+        {
+            if (savedKey.Length > 0) await storage.DeleteAllQuietlyAsync([savedKey]);
+            throw;
+        }
         return await ObterAsync(documento.Id);
     }
 
