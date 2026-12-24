@@ -42,4 +42,15 @@ public class LoginThrottleTests
 
         Assert.Equal(1, throttle.RegisterFailure("user@example.com", now.AddMinutes(16)));
     }
+
+    [Fact]
+    public void ManyDistinctKeys_StayBounded()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < LoginThrottle.MaxEntries + 100; i++)
+            throttle.RegisterFailure($"user{i}@example.com", now);
+
+        Assert.True(throttle.Count <= LoginThrottle.MaxEntries);
+    }
 }

@@ -37,6 +37,7 @@ public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle th
 public sealed class LoginThrottle
 {
     public const int MaxFailedAttempts = 5;
+    internal const int MaxEntries = 10_000;
     private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
 
     private sealed class State
@@ -46,9 +47,13 @@ public sealed class LoginThrottle
     }
 
     private readonly ConcurrentDictionary<string, State> _states = new(StringComparer.Ordinal);
+    private long _nextPruneTicks;
+
+    internal int Count => _states.Count;
 
     public int RegisterFailure(string key, DateTimeOffset now)
     {
+        if (!_states.ContainsKey(key) && _states.Count >= MaxEntries) Prune(now);
         var state = _states.GetOrAdd(key, _ => new State { ExpiresAt = now + LockoutWindow });
         lock (state)
         {
@@ -65,6 +70,23 @@ public sealed class LoginThrottle
     {
         if (_states.TryGetValue(key, out var state))
             lock (state) _states.TryRemove(key, out _);
+    }
+
+    // ponytail: bounded map; under an email-flood attack eviction may drop a lockout, with the per-IP limiter as front line.
+    private void Prune(DateTimeOffset now)
+    {
+        if (now.UtcTicks >= Interlocked.Read(ref _nextPruneTicks))
+        {
+            foreach (var entry in _states)
+                if (entry.Value.ExpiresAt <= now)
+                    _states.TryRemove(entry.Key, out _);
+            Interlocked.Exchange(ref _nextPruneTicks, now.AddMinutes(1).UtcTicks);
+        }
+        while (_states.Count >= MaxEntries)
+        {
+            var key = _states.Keys.FirstOrDefault();
+            if (key is null || !_states.TryRemove(key, out _)) break;
+        }
     }
 }
 
