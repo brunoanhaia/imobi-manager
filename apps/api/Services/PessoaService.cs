@@ -117,6 +117,12 @@ public class PessoaService(AppDbContext db)
     {
         if (string.IsNullOrWhiteSpace(p.Nome))
             throw new ValidationException("O nome é obrigatório.");
+        if (!Enum.IsDefined(p.TipoPessoa))
+            throw new ValidationException("Tipo de pessoa inválido.");
+        if ((p.Papeis & ~(PapelPessoa.Proprietario | PapelPessoa.Locatario | PapelPessoa.Fiador | PapelPessoa.Corretor)) != 0)
+            throw new ValidationException("Papel da pessoa inválido.");
+        if (p.Email is not null && !EmailValidator.IsSingleAddress(p.Email))
+            throw new ValidationException("O e-mail informado é inválido.");
 
         if (p.CpfCnpj is not null)
         {

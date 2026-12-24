@@ -40,7 +40,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
                     || m.Status == MensalidadeStatus.Atrasado))
             .Select(m => new
             {
-                m.Vencimento, m.Status, m.ValorAluguel, m.ValorCondominio, m.ValorIptu,
+                m.Id, m.Vencimento, m.Status, m.ValorAluguel, m.ValorCondominio, m.ValorIptu,
                 LocatarioNome = m.Contrato!.Partes!
                     .Where(p => p.Papel == PartePapel.Locatario)
                     .Select(p => p.Pessoa!.Nome).FirstOrDefault() ?? "—",
@@ -55,20 +55,31 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         var vencendo = mensalidades.Where(m => m.Status == MensalidadeStatus.Pendente).ToList();
         var atrasadas = mensalidades.Where(m => m.Status == MensalidadeStatus.Atrasado).ToList();
 
-        var emails = vencendo
-            .Where(m => m.LocatarioEmail != null)
-            .Select(m => TemplateVencimento(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!, m.Vencimento,
-                m.ValorAluguel + m.ValorCondominio + m.ValorIptu))
-            .Concat(atrasadas
-                .Where(m => m.LocatarioEmail != null)
-                .Select(m => TemplateAtraso(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!, m.Vencimento,
-                    m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje)))
-            .ToList();
+        var deliveredToday = (await db.NotificationLogs.AsNoTracking()
+                .Where(l => l.Date == hoje)
+                .Select(l => new { l.MensalidadeId, l.Type })
+                .ToListAsync())
+            .Select(l => (l.MensalidadeId, l.Type))
+            .ToHashSet();
 
         var enviadas = 0;
-        foreach (var email in emails)
+
+        foreach (var m in vencendo.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
         {
-            if (await EnviarAsync(email)) enviadas++;
+            if (deliveredToday.Contains((m.Id, NotificationType.Vencimento))) continue;
+            var email = TemplateVencimento(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!,
+                m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu);
+            if (await EnviarAsync(email) && await RegistrarEnvioAsync(m.Id, NotificationType.Vencimento, hoje))
+                enviadas++;
+        }
+
+        foreach (var m in atrasadas.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
+        {
+            if (deliveredToday.Contains((m.Id, NotificationType.Atraso))) continue;
+            var email = TemplateAtraso(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!,
+                m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje);
+            if (await EnviarAsync(email) && await RegistrarEnvioAsync(m.Id, NotificationType.Atraso, hoje))
+                enviadas++;
         }
 
         logger.LogInformation(
@@ -78,21 +89,44 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         return (vencendo.Count, atrasadas.Count, enviadas);
     }
 
+    private async Task<bool> RegistrarEnvioAsync(int mensalidadeId, NotificationType type, DateOnly date)
+    {
+        var log = new NotificationLog { MensalidadeId = mensalidadeId, Type = type, Date = date };
+        db.NotificationLogs.Add(log);
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(log).State = EntityState.Detached;
+            return false;
+        }
+    }
+
     private async Task<bool> EnviarAsync(NotificacaoEmail email)
     {
+        if (!EmailValidator.IsSingleAddress(email.Destinatario))
+        {
+            logger.LogWarning("Notificação ignorada: destinatário inválido.");
+            return false;
+        }
+
         var opts = smtp.Value;
         if (!opts.Ativo)
         {
-            logger.LogInformation("SMTP inativo — simulação: '{Assunto}' para {Destinatario}", email.Assunto, email.Destinatario);
+            logger.LogInformation("SMTP inativo — simulação: '{Assunto}'", email.Assunto);
             return false;
         }
 
         try
         {
+            // ponytail: SmtpClient kept to avoid adding MailKit; TLS is mandatory on every port.
             using var cliente = new SmtpClient(opts.Host, opts.Porta)
             {
                 Credentials = new NetworkCredential(opts.Usuario, opts.Senha),
-                EnableSsl = opts.Porta != 25,
+                EnableSsl = true,
             };
             using var mensagem = new MailMessage(opts.Remetente, email.Destinatario, email.Assunto, email.Corpo)
             {
@@ -103,7 +137,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Falha ao enviar notificação para {Destinatario}", email.Destinatario);
+            logger.LogError(ex, "Falha ao enviar notificação '{Assunto}'", email.Assunto);
             return false;
         }
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -87,8 +88,14 @@ public class ApiPublicaController(
     IMemoryCache cache,
     IOptions<PublicaOptions> opts) : ControllerBase
 {
-    private string CacheKey(string sufixo) =>
-        $"publica:{sufixo}:{Request.QueryString}";
+    private static string CacheValue(decimal? value) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private MemoryCacheEntryOptions CacheOptions() => new()
+    {
+        Size = 1,
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(opts.Value.CacheSegundos)
+    };
 
     /// <summary>Busca de imóveis para o site (RF-APIPUB-01).</summary>
     [HttpGet("imoveis")]
@@ -104,13 +111,24 @@ public class ApiPublicaController(
         [FromQuery] int? pagina,
         [FromQuery] int? tamanho)
     {
-        var chave = CacheKey("imoveis");
+        var chave = string.Join('|',
+            "publica:imoveis",
+            (search ?? string.Empty).Trim().ToLowerInvariant(),
+            tipo?.ToString() ?? string.Empty,
+            finalidade?.ToString() ?? string.Empty,
+            CacheValue(valorAluguelDe),
+            CacheValue(valorAluguelAte),
+            CacheValue(valorVendaDe),
+            CacheValue(valorVendaAte),
+            quartosMin?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            pagina?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            tamanho?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
         if (cache.TryGetValue(chave, out PagedResult<PublicImovelResumoDto>? cached)) return Ok(cached);
 
         var resultado = await publica.ListarAsync(
             search, tipo, finalidade, valorAluguelDe, valorAluguelAte, valorVendaDe, valorVendaAte,
             quartosMin, pagina, tamanho);
-        cache.Set(chave, resultado, TimeSpan.FromSeconds(opts.Value.CacheSegundos));
+        cache.Set(chave, resultado, CacheOptions());
         return Ok(resultado);
     }
 
@@ -118,11 +136,11 @@ public class ApiPublicaController(
     [HttpGet("imoveis/{id:int}")]
     public async Task<ActionResult<PublicImovelDto>> Imovel(int id)
     {
-        var chave = CacheKey($"imovel:{id}");
+        var chave = $"publica:imovel:{id}";
         if (cache.TryGetValue(chave, out PublicImovelDto? cached)) return Ok(cached);
 
         var dto = await publica.ObterAsync(id);
-        cache.Set(chave, dto, TimeSpan.FromSeconds(opts.Value.CacheSegundos));
+        cache.Set(chave, dto, CacheOptions());
         return Ok(dto);
     }
 
@@ -139,6 +157,7 @@ public class ApiPublicaController(
     /// <summary>Feed XML padrão VRSync (RF-PORT-01): zap (Zap+VivaReal) ou olx.</summary>
     [PublicaEscopo(PublicaEscopo.Feeds)]
     [HttpGet("feeds/{portal}")]
+    [EnableRateLimiting("publica-feed")]
     public async Task<IActionResult> Feed(string portal)
     {
         var xml = await feedService.GerarAsync(portal);
@@ -147,6 +166,7 @@ public class ApiPublicaController(
 
     /// <summary>Formulário de interesse do site → lead com origem rastreável (RF-LEAD-01).</summary>
     [HttpPost("leads")]
+    [EnableRateLimiting("publica-leads")]
     public async Task<ActionResult<PublicLeadDto>> Lead([FromBody] CreateLeadPublicoDto dto)
     {
         if (dto.ImovelId.HasValue && !await publica.ImovelPublicadoAsync(dto.ImovelId.Value))

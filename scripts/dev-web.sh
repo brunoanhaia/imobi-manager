@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Sobe o painel (Vite) carregando o .env da raiz.
+# Starts the Vite panel loading only VITE_* variables from the root .env.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${ENV_FILE:-$ROOT/.env}"
 
 if [[ -f "$ENV_FILE" ]]; then
-  set -a
-  while IFS= read -r line; do
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    export "$line"
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    key="${line%%=*}"
+    [[ "$key" == VITE_* ]] || continue
+    value="${line#*=}"
+    if [[ ( "$value" == \"*\" && "$value" == *\" ) || ( "$value" == \'*\' && "$value" == *\' ) ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "$key=$value"
   done < "$ENV_FILE"
-  set +a
 fi
 
 cd "$ROOT/apps/web"

@@ -61,6 +61,8 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
     /// <summary>RF-FIN-02: registra o pagamento (baixa).</summary>
     public async Task<MensalidadeDto> BaixarAsync(int id, BaixarMensalidadeDto dto)
     {
+        if (!Enum.IsDefined(dto.FormaPagamento))
+            throw new ValidationException("Forma de pagamento inválida.");
         var m = await db.Mensalidades
             .Include(x => x.Contrato!).ThenInclude(c => c.Imovel!).ThenInclude(i => i.Proprietario!)
             .Include(x => x.Contrato!).ThenInclude(c => c.Partes).ThenInclude(p => p.Pessoa!)

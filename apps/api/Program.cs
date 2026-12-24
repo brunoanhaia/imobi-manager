@@ -19,6 +19,7 @@ using ImobiManager.Api.Services;
 using ImobiManager.Api.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -73,6 +74,15 @@ if (builder.Environment.IsProduction())
     if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__TokenFeeds")))
         throw new InvalidOperationException(
             "Em produção o token dos feeds deve vir da variável de ambiente ApiPublica__TokenFeeds.");
+    var origensProducao = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
+    if (origensProducao.Length == 0 || origensProducao.Any(o =>
+            !Uri.TryCreate(o, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps))
+        throw new InvalidOperationException(
+            "Em produção Cors:Origens deve listar apenas origens HTTPS (Cors__Origens__0, ...).");
+    var allowedHosts = builder.Configuration["AllowedHosts"];
+    if (string.IsNullOrWhiteSpace(allowedHosts) || allowedHosts.Trim() == "*")
+        throw new InvalidOperationException(
+            "Em produção defina AllowedHosts com os hosts permitidos (variável AllowedHosts).");
 }
 
 // ============================================================ persistência
@@ -135,42 +145,69 @@ builder.Services.AddOpenApi(); // .NET 10 OpenAPI nativo
 
 // ============================================================ CORS (RNF-SEG-05)
 const string corsPolicy = "web";
-var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>()
-              ?? ["http://localhost:5173"];
+var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
+if (origens.Length == 0 && builder.Environment.IsDevelopment())
+    origens = ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p =>
-    p.WithOrigins(origens).AllowAnyHeader().AllowAnyMethod()));
+{
+    if (origens.Length > 0) p.WithOrigins(origens);
+    if (builder.Environment.IsProduction())
+        p.WithMethods("GET", "POST", "PUT", "DELETE")
+            .WithHeaders("Authorization", "Content-Type", "X-Api-Token");
+    else
+        p.AllowAnyHeader().AllowAnyMethod();
+}));
+
+// ============================================================ proxies reversos
+// Only loopback proxies are trusted by default; configure ForwardedHeadersOptions
+// (KnownProxies/KnownNetworks) before deploying behind a non-loopback proxy.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
 
 // ============================================================ rate limiting (RF-AUT-04, RNF-SEG-02)
+static string ClientPartition(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "anon";
+
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
     o.AddPolicy("login", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
     // API pública (RF-APIPUB-01): crawlers dos portais e o site.
     o.AddPolicy("publica", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
+    o.AddPolicy("publica-leads", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
+    o.AddPolicy("publica-feed", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
+    o.AddPolicy("pdf", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        }));
 });
 
 // ============================================================ uploads (RNF-SEG-03)
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 64L * 1024 * 1024);
-builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 64L * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1L * 1024 * 1024);
 
 // ============================================================ storage (LocalDisk dev / MinIO prod)
 var storageOpts = builder.Configuration.GetSection("Storage").Get<StorageOptions>() ?? new();
@@ -185,7 +222,7 @@ builder.Services.Configure<EmpresaOptions>(builder.Configuration.GetSection("Emp
 builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("ApiPublica"));
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
-builder.Services.AddMemoryCache();
+builder.Services.AddMemoryCache(o => o.SizeLimit = 1000);
 builder.Services.AddScoped<NotificacaoService>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
 builder.Services.AddHttpClient<IndiceService>();
@@ -243,12 +280,31 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+if (app.Environment.IsProduction())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();               // /openapi/v1.json
     app.MapScalarApiReference();    // /scalar/v1 — documentação interativa
 }
 
+app.UseForwardedHeaders();
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    if (app.Environment.IsProduction())
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    if (ctx.Request.Path.StartsWithSegments("/api") &&
+        (ctx.Request.Headers.Authorization.Count > 0 || ctx.Request.Path.StartsWithSegments("/api/auth/login")))
+        ctx.Response.Headers.CacheControl = "no-store";
+    await next();
+});
 app.UseCors(corsPolicy);
 app.UseRateLimiter();
 app.UseAuthentication();

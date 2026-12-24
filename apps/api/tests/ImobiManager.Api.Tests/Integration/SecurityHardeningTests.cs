@@ -1,0 +1,62 @@
+using System.Net;
+using Xunit;
+
+namespace ImobiManager.Api.Tests.Integration;
+
+/// <summary>HTTP hardening checks from issues #28, #30, #32 and #34.</summary>
+public class SecurityHardeningTests : IClassFixture<ApiFixture>
+{
+    private readonly ApiFixture _api;
+
+    public SecurityHardeningTests(ApiFixture api)
+    {
+        _api = api;
+    }
+
+    [Fact]
+    public async Task UnauthorizedResponse_IncludesSecurityHeaders()
+    {
+        var resposta = await _api.Client().GetAsync("/api/dashboard");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        Assert.Equal("nosniff", resposta.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", resposta.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("no-referrer", resposta.Headers.GetValues("Referrer-Policy").Single());
+    }
+
+    [Fact]
+    public async Task AuthenticatedResponse_IsNotCacheable()
+    {
+        var client = await _api.ClienteAdminAsync();
+
+        var resposta = await client.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        Assert.Equal("no-store", resposta.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Login_LocksOutAfterFiveFailures()
+    {
+        var client = _api.Client();
+        var email = $"lockout-{Guid.NewGuid():N}@example.com";
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            var resposta = await client.PostAsync("/api/auth/login",
+                ApiFixture.Json(new { email, senha = "wrong-password" }));
+
+            var esperado = attempt < 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.TooManyRequests;
+            Assert.Equal(esperado, resposta.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Login_WithInvalidEmail_Returns400()
+    {
+        var resposta = await _api.Client().PostAsync("/api/auth/login",
+            ApiFixture.Json(new { email = "not-an-email", senha = "whatever" }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+}

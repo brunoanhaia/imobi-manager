@@ -7,20 +7,39 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace ImobiManager.Api.Services;
 
-public class AuthService(AppDbContext db, IJwtTokenService jwt, IOptions<JwtOptions> jwtOptions)
+public class AuthService(AppDbContext db, IJwtTokenService jwt, IMemoryCache cache)
 {
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
+    private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("invalid-password-placeholder");
+
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
-        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLower());
-        if (usuario is null || !BCrypt.Net.BCrypt.Verify(request.Senha, usuario.SenhaHash))
-            throw new ValidationException("E-mail ou senha inválidos.");
-        if (!usuario.Ativo)
-            throw new ValidationException("Usuário desativado. Contate o administrador.");
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var cacheKey = $"login:fail:{email}";
+        if (cache.Get<int>(cacheKey) >= MaxFailedAttempts)
+            throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
 
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
+        var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
+        if (usuario is null || !passwordValid || !usuario.Ativo)
+        {
+            var attempts = cache.Get<int>(cacheKey) + 1;
+            cache.Set(cacheKey, attempts, new MemoryCacheEntryOptions
+            {
+                Size = 1,
+                AbsoluteExpirationRelativeToNow = LockoutWindow
+            });
+            if (attempts >= MaxFailedAttempts)
+                throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
+            throw new UnauthorizedException("E-mail ou senha inválidos.");
+        }
+
+        cache.Remove(cacheKey);
         var token = jwt.GerarToken(usuario);
         return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
     }
@@ -30,8 +49,8 @@ public class UsuarioService(AppDbContext db)
 {
     private const int NomeMaxLength = 150;
     private const int EmailMaxLength = 200;
-    private const int SenhaMinLength = 8;
-    private const int SenhaMaxBytes = 72; // BCrypt truncates beyond 72 bytes
+    private const int SenhaMinLength = 12;
+    private const int SenhaMaxLength = 72;
 
     private static UsuarioDto ToDto(Usuario u) =>
         new(u.Id, u.Nome, u.Email, u.Role.ToString(), u.Ativo, u.CriadoEm);
@@ -71,10 +90,11 @@ public class UsuarioService(AppDbContext db)
 
     internal static void ValidarSenha(string? senha)
     {
-        if (string.IsNullOrWhiteSpace(senha) || senha.Length < SenhaMinLength)
-            throw new ValidationException($"A senha deve ter pelo menos {SenhaMinLength} caracteres.");
-        if (Encoding.UTF8.GetByteCount(senha) > SenhaMaxBytes)
-            throw new ValidationException($"A senha deve ter no máximo {SenhaMaxBytes} bytes.");
+        if (string.IsNullOrEmpty(senha) || senha.Length < SenhaMinLength || senha.Length > SenhaMaxLength
+            || !senha.Any(char.IsLower) || !senha.Any(char.IsUpper)
+            || !senha.Any(char.IsDigit) || !senha.Any(c => !char.IsLetterOrDigit(c)))
+            throw new ValidationException(
+                "A senha deve ter entre 12 e 72 caracteres, com letras maiúsculas, minúsculas, número e caractere especial.");
     }
 
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync()

@@ -93,6 +93,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
 
     public async Task<DocumentoDto> EnviarAsync(int pessoaId, DocumentoTipo tipo, DateOnly? validade, IFormFile arquivo)
     {
+        if (!Enum.IsDefined(tipo)) throw new ValidationException("Tipo de documento inválido.");
         var pessoa = await db.Pessoas.FirstOrDefaultAsync(p => p.Id == pessoaId)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.DocumentKinds, TamanhoMaxBytes);
@@ -165,6 +166,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
 
     public async Task<DocumentoDto> AnalisarAsync(int documentoId, AnaliseDocumentoDto dto)
     {
+        if (!Enum.IsDefined(dto.Status)) throw new ValidationException("Status do documento inválido.");
         var d = await db.Documentos.FirstOrDefaultAsync(x => x.Id == documentoId)
             ?? throw new NotFoundException("Documento não encontrado.");
         if (d.Status == DocumentoStatus.Aprovado)

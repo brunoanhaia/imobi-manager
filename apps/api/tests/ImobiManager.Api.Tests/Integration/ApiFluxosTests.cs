@@ -25,12 +25,12 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
     // ------------------------------------------------------------------ auth e RBAC
 
     [Fact]
-    public async Task Login_ComCredenciaisInvalidas_Retorna400Generico()
+    public async Task Login_WithInvalidCredentials_Returns401Generic()
     {
         var resposta = await _api.Client().PostAsync("/api/auth/login",
             ApiFixture.Json(new { email = "admin@imobiliaria.local", senha = "senha-errada" }));
 
-        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
         var json = await ApiFixture.LerJsonAsync(resposta);
         Assert.Equal("E-mail ou senha inválidos.", json.GetProperty("title").GetString());
     }

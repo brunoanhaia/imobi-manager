@@ -89,9 +89,12 @@ public class LeadService(AppDbContext db, ICurrentUser currentUser)
     private async Task<LeadDto> CriarAsync(
         string? nome, string? email, string? telefone, string? mensagem, int? imovelId, LeadOrigem origem)
     {
+        if (!Enum.IsDefined(origem)) throw new ValidationException("Origem do lead inválida.");
         if (string.IsNullOrWhiteSpace(nome)) throw new ValidationException("O nome é obrigatório.");
         if (string.IsNullOrWhiteSpace(email) && string.IsNullOrWhiteSpace(telefone))
             throw new ValidationException("Informe ao menos e-mail ou telefone para contato.");
+        if (!string.IsNullOrWhiteSpace(email) && !EmailValidator.IsSingleAddress(email))
+            throw new ValidationException("O e-mail informado é inválido.");
         if (imovelId.HasValue && !await db.Imoveis.AnyAsync(i => i.Id == imovelId.Value))
             throw new ValidationException("Imóvel de interesse inexistente.");
 
@@ -125,6 +128,7 @@ public class LeadService(AppDbContext db, ICurrentUser currentUser)
             .Include(l => l.Interacoes)
             .FirstOrDefaultAsync(l => l.Id == id)
             ?? throw new NotFoundException("Lead não encontrado.");
+        if (!Enum.IsDefined(dto.Status)) throw new ValidationException("Status do lead inválido.");
 
         var mudancas = new List<string>();
 
