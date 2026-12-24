@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Data;
 using System.Net;
 using System.Net.Mail;
+using System.Text;
 using ImobiManager.Api.Auth;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
@@ -17,7 +18,7 @@ public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle th
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, string? clientIp)
     {
-        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var email = UsuarioService.ValidarEmail(request.Email);
         var key = LoginThrottle.Key(email, clientIp);
         // Check before BCrypt so a blocked (account + IP) pair costs no password hash work.
         if (throttle.IsLocked(key, DateTimeOffset.UtcNow))
@@ -97,7 +98,10 @@ public sealed class LoginThrottle
             }
             state.Count++;
             if (state.Count >= MaxFailedAttempts)
+            {
                 state.LockedUntil = now + LockoutWindow;
+                state.ExpiresAt = state.LockedUntil.Value;
+            }
             return state.Count;
         }
     }
@@ -122,7 +126,8 @@ public sealed class LoginThrottle
         if (now.UtcTicks >= Interlocked.Read(ref _nextPruneTicks))
         {
             foreach (var entry in _states)
-                if (entry.Value.ExpiresAt <= now)
+                if (entry.Value.ExpiresAt <= now
+                    && (entry.Value.LockedUntil is not { } locked || locked <= now))
                     _states.TryRemove(entry.Key, out _);
             Interlocked.Exchange(ref _nextPruneTicks, now.AddMinutes(1).UtcTicks);
         }
@@ -140,6 +145,7 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
     private const int EmailMaxLength = 200;
     private const int SenhaMinLength = 12;
     private const int SenhaMaxLength = 72;
+    private const int SenhaMaxBytes = 72;
 
     private static UsuarioDto ToDto(Usuario u) =>
         new(u.Id, u.Nome, u.Email, u.Role.ToString(), u.Ativo, u.CriadoEm);
@@ -180,10 +186,11 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
     internal static void ValidarSenha(string? senha)
     {
         if (string.IsNullOrEmpty(senha) || senha.Length < SenhaMinLength || senha.Length > SenhaMaxLength
+            || Encoding.UTF8.GetByteCount(senha) > SenhaMaxBytes
             || !senha.Any(char.IsLower) || !senha.Any(char.IsUpper)
             || !senha.Any(char.IsDigit) || !senha.Any(c => !char.IsLetterOrDigit(c)))
             throw new ValidationException(
-                "A senha deve ter entre 12 e 72 caracteres, com letras maiúsculas, minúsculas, número e caractere especial.");
+                "A senha deve ter entre 12 e 72 caracteres (máximo de 72 bytes em UTF-8), com letras maiúsculas, minúsculas, número e caractere especial.");
     }
 
     public async Task<IReadOnlyList<UsuarioDto>> ListarAsync()

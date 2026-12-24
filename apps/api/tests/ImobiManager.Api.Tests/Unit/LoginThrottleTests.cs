@@ -111,4 +111,21 @@ public class LoginThrottleTests
 
         Assert.True(throttle.Count <= LoginThrottle.MaxEntries);
     }
+
+    [Fact]
+    public void ExpiryPrune_RetainsActiveLockout()
+    {
+        var throttle = new LoginThrottle();
+        var start = DateTimeOffset.UtcNow;
+        for (var i = 0; i < LoginThrottle.MaxEntries - 1; i++)
+            throttle.RegisterFailure($"filler{i}@example.com", start.AddMinutes(16));
+
+        var key = LoginThrottle.Key("user@example.com", "203.0.113.10");
+        for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
+            throttle.RegisterFailure(key, start.AddMinutes(i)); // locked until start+19, old window ended at start+15
+
+        throttle.RegisterFailure("trigger@example.com", start.AddMinutes(16));
+
+        Assert.True(throttle.IsLocked(key, start.AddMinutes(16)));
+    }
 }

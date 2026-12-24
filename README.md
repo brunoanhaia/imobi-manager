@@ -56,7 +56,7 @@ O seed cria também pessoas (2 proprietários, 2 locatários — um sem document
 
 Em `Production`, configure também `Cors__Origens__0` (origem HTTPS do navegador; use `Cors__Origens__1`, ... para mais origens) e `AllowedHosts` (host da API). Atrás de um reverse proxy, adicione o IP dele em `ForwardedHeaders__KnownProxies__0` para que o rate limiting use o IP real do cliente via `X-Forwarded-For`.
 
-Production also requires `Cors__Origens__0` (an HTTPS browser origin; add `Cors__Origens__1`, ... for more) and `AllowedHosts` (the API host name). Behind a reverse proxy, add its IP to `ForwardedHeaders__KnownProxies__0` so rate limiting partitions by the real client IP.
+Production also requires `Cors__Origens__0` (an HTTPS web origin; add `Cors__Origens__1`, ... for more) and `AllowedHosts` (the API host name). Behind a reverse proxy, add its IP to `ForwardedHeaders__KnownProxies__0` so rate limiting partitions by the real client IP.
 
 A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
 (mínimo 16), `ApiPublica__TokenFeeds` (mínimo 16, diferente do token do site) e `ConnectionStrings__Database`. Em `Production`, esses valores

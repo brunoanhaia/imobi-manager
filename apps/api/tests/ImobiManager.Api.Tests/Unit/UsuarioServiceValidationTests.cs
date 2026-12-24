@@ -51,6 +51,10 @@ public class UsuarioServiceValidationTests
     public void ValidarEmail_NormalizaEnderecoValido(string email)
         => Assert.Equal(email.Trim().ToLowerInvariant(), UsuarioService.ValidarEmail(email));
 
+    [Fact]
+    public void ValidarEmail_AceitaEnderecoComAspas()
+        => Assert.Equal("\"a@b\"@example.com", UsuarioService.ValidarEmail("\"a@b\"@example.com"));
+
     [Theory]
     [InlineData("")]
     [InlineData("sem-arroba")]
@@ -90,5 +94,17 @@ public class UsuarioServiceValidationTests
         Assert.Equal(72, valid72.Length);
         UsuarioService.ValidarSenha(valid72);
         Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(valid72 + "a"));
+    }
+
+    [Fact]
+    public void ValidarSenha_RejeitaAcimaDe72BytesUtf8()
+    {
+        var limite = "Aa1!" + new string('é', 34); // 38 chars, 72 bytes
+        Assert.Equal(72, System.Text.Encoding.UTF8.GetByteCount(limite));
+        UsuarioService.ValidarSenha(limite);
+
+        var acima = "Aa1!" + new string('é', 35); // 39 chars, 74 bytes
+        Assert.True(acima.Length < 72);
+        Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(acima));
     }
 }

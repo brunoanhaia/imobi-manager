@@ -17,7 +17,10 @@ public class NotificacoesController(NotificacaoService service) : ControllerBase
     [HttpPost("disparar")]
     public async Task<IActionResult> Disparar()
     {
-        var (vencendo, atrasadas, enviadas) = await service.DispararDiarioAsync();
-        return Ok(new { vencendo, atrasadas, enviadas });
+        var (vencendo, atrasadas, enviadas, failedClaims) = await service.DispararDiarioAsync();
+        if (failedClaims > 0)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { vencendo, atrasadas, enviadas, failedClaims });
+        return Ok(new { vencendo, atrasadas, enviadas, failedClaims });
     }
 }

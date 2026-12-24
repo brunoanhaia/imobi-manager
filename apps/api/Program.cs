@@ -193,7 +193,7 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
@@ -204,17 +204,17 @@ builder.Services.AddRateLimiter(o =>
         }));
     // API pública (RF-APIPUB-01): crawlers dos portais e o site.
     o.AddPolicy("publica", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
     o.AddPolicy("publica-leads", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));
     o.AddPolicy("publica-feed", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientPartition(ctx), _ => new FixedWindowRateLimiterOptions
+        RateLimitPartition.GetFixedWindowLimiter(IpPartition(ctx), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
         }));

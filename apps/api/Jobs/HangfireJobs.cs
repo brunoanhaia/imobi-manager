@@ -29,6 +29,9 @@ public class HangfireJobs(
     [DisableConcurrentExecution(300)]
     public async Task NotificarVencimentosEAtrasosAsync()
     {
-        await notificacoes.DispararDiarioAsync();
+        var (_, _, _, failedClaims) = await notificacoes.DispararDiarioAsync();
+        if (failedClaims > 0)
+            throw new InvalidOperationException(
+                $"Notification dispatch left {failedClaims} claim(s) unreleased.");
     }
 }

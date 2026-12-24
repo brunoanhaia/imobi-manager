@@ -29,7 +29,7 @@ public record NotificacaoEmail(string Destinatario, string Assunto, string Corpo
 /// </summary>
 public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILogger<NotificacaoService> logger)
 {
-    public async Task<(int Vencendo, int Atrasadas, int Enviadas)> DispararDiarioAsync()
+    public async Task<(int Vencendo, int Atrasadas, int Enviadas, int FailedClaims)> DispararDiarioAsync()
     {
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
         var limite = hoje.AddDays(3);
@@ -64,6 +64,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
             .ToHashSet();
 
         var enviadas = 0;
+        var failedClaims = 0;
 
         foreach (var m in vencendo.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
         {
@@ -74,8 +75,8 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
                 m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu);
             if (await EnviarAsync(email))
                 enviadas++;
-            else
-                await ReleaseClaimAsync(claim);
+            else if (!await ReleaseClaimAsync(claim))
+                failedClaims++;
         }
 
         foreach (var m in atrasadas.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
@@ -87,15 +88,15 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
                 m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje);
             if (await EnviarAsync(email))
                 enviadas++;
-            else
-                await ReleaseClaimAsync(claim);
+            else if (!await ReleaseClaimAsync(claim))
+                failedClaims++;
         }
 
         logger.LogInformation(
             "Notificações: {Vencendo} a vencer, {Atrasadas} atrasadas, {Enviadas} e-mails entregues.",
             vencendo.Count, atrasadas.Count, enviadas);
 
-        return (vencendo.Count, atrasadas.Count, enviadas);
+        return (vencendo.Count, atrasadas.Count, enviadas, failedClaims);
     }
 
     internal async Task<NotificationLog?> TryClaimAsync(int mensalidadeId, NotificationType type, DateOnly date)
@@ -119,18 +120,24 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
     }
 
     // ponytail: claim-before-send is at-most-once; a crash after the claim skips that notice until the next day.
-    internal async Task ReleaseClaimAsync(NotificationLog log)
+    internal async Task<bool> ReleaseClaimAsync(NotificationLog log)
     {
-        db.NotificationLogs.Remove(log);
-        try
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            await db.SaveChangesAsync();
+            db.NotificationLogs.Remove(log);
+            try
+            {
+                await db.SaveChangesAsync();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                db.Entry(log).State = EntityState.Detached;
+                if (attempt == 1)
+                    logger.LogError(ex, "Falha ao liberar claim de notificação {NotificationLogId}.", log.Id);
+            }
         }
-        catch (DbUpdateException ex)
-        {
-            db.Entry(log).State = EntityState.Detached;
-            logger.LogError(ex, "Falha ao liberar claim de notificação {NotificationLogId}.", log.Id);
-        }
+        return false;
     }
 
     private async Task<bool> EnviarAsync(NotificacaoEmail email)

@@ -87,10 +87,13 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
         Assert.NotNull(claim);
         Assert.Null(await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date));
 
-        await service.ReleaseClaimAsync(claim!);
+        Assert.True(await service.ReleaseClaimAsync(claim!));
         var retry = await service.TryClaimAsync(mensalidadeId, NotificationType.Vencimento, date);
         Assert.NotNull(retry);
-        await service.ReleaseClaimAsync(retry!);
+        Assert.True(await service.ReleaseClaimAsync(retry!));
+
+        var missing = new NotificationLog { Id = int.MaxValue, MensalidadeId = mensalidadeId, Type = NotificationType.Vencimento, Date = date };
+        Assert.False(await service.ReleaseClaimAsync(missing));
     }
 
     [Fact]

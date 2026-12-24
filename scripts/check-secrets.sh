@@ -9,10 +9,11 @@ falhou=0
 # git grep: 0 = matches, 1 = no matches, >1 = scan error.
 scan_git_grep() {
   local out status
-  set +e
-  out=$(git grep "$@" -- . ':!scripts/check-secrets.sh' 2>&1)
-  status=$?
-  set -e
+  if out=$(git grep "$@" -- . ':!scripts/check-secrets.sh' 2>&1); then
+    status=0
+  else
+    status=$?
+  fi
   if [[ $status -gt 1 ]]; then
     echo "error: secret scan failed: $out" >&2
     exit 1
