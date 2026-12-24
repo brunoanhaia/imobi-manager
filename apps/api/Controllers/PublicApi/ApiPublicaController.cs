@@ -1,3 +1,4 @@
+using System.Globalization;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Feeds;
@@ -43,8 +44,25 @@ public class ApiPublicaController(
     IMemoryCache cache,
     IOptions<PublicaOptions> opts) : ControllerBase
 {
-    private string CacheKey(string sufixo) =>
-        $"publica:{sufixo}:{Request.QueryString}";
+    // Key built from the known action parameters only: the raw QueryString is never used,
+    // so ?token=... is not stored in cache keys and unknown/random params can't inflate the cache.
+    internal static string CacheKey(string sufixo, params object?[] partes) =>
+        $"publica:{sufixo}:" + string.Join('|', partes.Select(Normalizar));
+
+    private static string Normalizar(object? valor) => valor switch
+    {
+        null => "",
+        string s => s.Trim(),
+        decimal d => d.ToString("G29", CultureInfo.InvariantCulture),
+        IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+        _ => valor.ToString() ?? ""
+    };
+
+    internal static MemoryCacheEntryOptions CacheEntry(int segundos) => new()
+    {
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(segundos),
+        Size = 1 // required because the cache has a SizeLimit
+    };
 
     /// <summary>Busca de imóveis para o site (RF-APIPUB-01).</summary>
     [HttpGet("imoveis")]
@@ -60,13 +78,15 @@ public class ApiPublicaController(
         [FromQuery] int? pagina,
         [FromQuery] int? tamanho)
     {
-        var chave = CacheKey("imoveis");
+        var chave = CacheKey("imoveis",
+            search, tipo, finalidade, valorAluguelDe, valorAluguelAte, valorVendaDe, valorVendaAte,
+            quartosMin, pagina, tamanho);
         if (cache.TryGetValue(chave, out PagedResult<PublicImovelResumoDto>? cached)) return Ok(cached);
 
         var resultado = await publica.ListarAsync(
             search, tipo, finalidade, valorAluguelDe, valorAluguelAte, valorVendaDe, valorVendaAte,
             quartosMin, pagina, tamanho);
-        cache.Set(chave, resultado, TimeSpan.FromSeconds(opts.Value.CacheSegundos));
+        cache.Set(chave, resultado, CacheEntry(opts.Value.CacheSegundos));
         return Ok(resultado);
     }
 
@@ -78,7 +98,7 @@ public class ApiPublicaController(
         if (cache.TryGetValue(chave, out PublicImovelDto? cached)) return Ok(cached);
 
         var dto = await publica.ObterAsync(id);
-        cache.Set(chave, dto, TimeSpan.FromSeconds(opts.Value.CacheSegundos));
+        cache.Set(chave, dto, CacheEntry(opts.Value.CacheSegundos));
         return Ok(dto);
     }
 

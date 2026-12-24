@@ -153,7 +153,8 @@ builder.Services.Configure<EmpresaOptions>(builder.Configuration.GetSection("Emp
 builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("ApiPublica"));
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
-builder.Services.AddMemoryCache();
+// Bounded entry count: every cache entry sets Size = 1, so arbitrary input can't grow RAM unboundedly.
+builder.Services.AddMemoryCache(o => o.SizeLimit = 1024);
 builder.Services.AddScoped<NotificacaoService>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
 builder.Services.AddHttpClient<IndiceService>();
