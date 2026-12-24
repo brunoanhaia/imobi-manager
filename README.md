@@ -55,6 +55,11 @@ precisam vir explicitamente de variáveis de ambiente — não há fallback no c
 Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS
 terminado em reverse proxy.
 
+CORS: `Cors__Origens__0..N` must list the absolute HTTPS origins allowed to call
+the API — the base `appsettings.json` carries no origins (dev localhost origins
+live only in `appsettings.Development.json`) and an empty list or a non-HTTPS
+origin aborts startup in `Production`.
+
 ## Arquitetura (resumo — detalhes em `docs/requisitos.md`)
 
 ```

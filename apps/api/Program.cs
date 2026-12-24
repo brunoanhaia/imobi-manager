@@ -103,10 +103,13 @@ builder.Services.AddOpenApi(); // .NET 10 OpenAPI nativo
 
 // ============================================================ CORS (RNF-SEG-05)
 const string corsPolicy = "web";
-var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>()
-              ?? ["http://localhost:5173"];
-builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p =>
-    p.WithOrigins(origens).AllowAnyHeader().AllowAnyMethod()));
+var origens = CorsOrigins.Resolve(
+    builder.Configuration.GetSection("Cors:Origens").Get<string[]>(),
+    builder.Environment.IsProduction());
+builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p => p
+    .WithOrigins(origens)
+    .WithMethods(CorsOrigins.AllowedMethods)
+    .WithHeaders(CorsOrigins.AllowedHeaders)));
 
 // ============================================================ rate limiting (RF-AUT-04, RNF-SEG-02)
 builder.Services.AddRateLimiter(o =>
