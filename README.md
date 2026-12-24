@@ -32,9 +32,10 @@ cd apps/site && npm install && cd ../..
 ./scripts/dev-site.sh                   # http://localhost:3000
 ```
 
-Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
-(`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `Seed__*`) e do
-Next.js (`NEXT_PUBLIC_*`).
+Os scripts carregam o `.env` da raiz e exportam só o que cada processo precisa: a API
+recebe todas as chaves (`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`,
+`Seed__*`); o painel recebe apenas `VITE_*` e o site apenas `NEXT_PUBLIC_*` (mais
+`API_TOKEN`, exclusivo do SSR).
 
 ### Credenciais do seed
 
@@ -105,6 +106,6 @@ Site público mobile-first (RF-MOB-SITE-01..05) e painel focado em tarefas de ca
 ## Convenções do repositório
 
 - **Conventional Commits** atômicos (`feat(api):`, `fix(web):`, `docs:`), histórico como auditoria.
-- **Segredos só em ambiente**: `.env` (ignorado) + `.env.example` sem valores; `./scripts/check-secrets.sh` roda no CI e bloqueia `.env` versionado, chaves preenchidas em `appsettings` e valores já vazados.
+- **Segredos só em ambiente**: `.env` (ignorado) + `.env.example` sem valores; `./scripts/check-secrets.sh` roda no CI e bloqueia `.env` versionado, chaves sensíveis preenchidas em qualquer JSON, connection strings com senha embutida, chaves privadas e valores já vazados (auto-teste em `./scripts/test-scripts.sh`).
 - Monorepo simples: `apps/api` (.sln único) + `apps/web`; `site/` (Next.js) entrará na Fase 3.
 - Pacotes pinados; migrations versionadas no repositório; seed idempotente.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sobe o site público (Next.js) carregando o .env da raiz.
+# Sobe o site público (Next.js) carregando apenas variáveis públicas e as do SSR.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,12 +11,10 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-set -a
-while IFS= read -r line; do
-  [[ -z "$line" || "$line" == \#* ]] && continue
-  export "$line"
-done < "$ENV_FILE"
-set +a
+# NEXT_PUBLIC_* goes to the client; API_TOKEN is the server-only token for SSR route handlers.
+# shellcheck source=scripts/lib/env.sh
+source "$ROOT/scripts/lib/env.sh"
+load_env_file "$ENV_FILE" '^(NEXT_PUBLIC_|API_TOKEN$)'
 
 cd "$ROOT/apps/site"
 exec npm run dev "$@"

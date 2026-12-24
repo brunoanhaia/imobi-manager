@@ -11,12 +11,10 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-set -a
-while IFS= read -r line; do
-  [[ -z "$line" || "$line" == \#* ]] && continue
-  export "$line"
-done < "$ENV_FILE"
-set +a
+# The API is the one process that needs every key.
+# shellcheck source=scripts/lib/env.sh
+source "$ROOT/scripts/lib/env.sh"
+load_env_file "$ENV_FILE" '.'
 
 cd "$ROOT/apps/api"
 exec dotnet run "$@"
