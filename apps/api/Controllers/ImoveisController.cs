@@ -62,11 +62,11 @@ public class ImoveisController(ImovelService service) : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Conteúdo binário da foto (painel interno).</summary>
+    /// <summary>Conteúdo binário da foto (painel interno). Deterministic download name — never the upload's file name.</summary>
     [HttpGet("fotos/{fotoId:int}/arquivo")]
     public async Task<IActionResult> FotoArquivo(int fotoId)
     {
-        var (stream, contentType, nomeArquivo) = await service.ObterFotoAsync(fotoId);
-        return File(stream, contentType, nomeArquivo);
+        var (stream, contentType) = await service.ObterFotoAsync(fotoId);
+        return File(stream, contentType, $"foto-{fotoId}{FileSignature.ExtensionForContentType(contentType)}");
     }
 }

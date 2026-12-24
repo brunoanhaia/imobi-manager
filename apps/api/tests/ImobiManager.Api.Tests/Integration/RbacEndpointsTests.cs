@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -19,10 +18,14 @@ public class RbacEndpointsTests : IClassFixture<ApiFixture>
     private async Task<HttpClient> FinanceiroAsync() =>
         _financeiro ??= await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
+    // 1x1 transparent PNG with valid IHDR/IDAT/IEND chunks.
+    private const string PngBase64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
     private static MultipartFormDataContent FotoForm(string nomeArquivo)
     {
         var form = new MultipartFormDataContent();
-        var png = new ByteArrayContent(Encoding.ASCII.GetBytes("%PNG-demo"));
+        var png = new ByteArrayContent(Convert.FromBase64String(PngBase64));
         png.Headers.ContentType = MediaTypeHeaderValue.Parse("image/png");
         form.Add(png, "arquivos", nomeArquivo);
         return form;

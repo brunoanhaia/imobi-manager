@@ -16,3 +16,15 @@ public interface IFileStorage
     /// <summary>Verifica se o provedor está operacional (usado no startup).</summary>
     Task<bool> HealthCheckAsync();
 }
+
+public static class FileStorageExtensions
+{
+    /// <summary>Best-effort removal of keys written before a failed save; never hides the original error.</summary>
+    public static async Task DeleteAllQuietlyAsync(this IFileStorage storage, IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            try { await storage.DeleteAsync(key); } catch { /* best effort */ }
+        }
+    }
+}

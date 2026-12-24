@@ -51,15 +51,7 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
     {
         var path = FullPath(storageKey);
         if (!File.Exists(path)) throw new NotFoundException("Arquivo não encontrado no armazenamento.");
-        var contentType = Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".pdf" => "application/pdf",
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".webp" => "image/webp",
-            _ => "application/octet-stream"
-        };
-        return Task.FromResult<(Stream, string)>((File.OpenRead(path), contentType));
+        return Task.FromResult<(Stream, string)>((File.OpenRead(path), FileSignature.ContentTypeForKey(storageKey)));
     }
 
     public Task DeleteAsync(string storageKey)

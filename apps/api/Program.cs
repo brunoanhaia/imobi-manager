@@ -218,6 +218,13 @@ var app = builder.Build();
 // ============================================================ pipeline
 app.UseAppExceptions(); // ProblemDetails consistente (RNF-API-01) — mais externo possível
 
+// RNF-SEG-03: o browser não pode re-interpretar o tipo dos arquivos servidos (fotos, documentos, feeds).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    await next();
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();               // /openapi/v1.json

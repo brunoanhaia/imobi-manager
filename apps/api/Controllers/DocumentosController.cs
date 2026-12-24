@@ -60,13 +60,7 @@ public class DocumentosController(DocumentoService service, AppDbContext db, Ocr
         var (stream, contentType, _) = await service.BaixarAsync(id);
 
         // RNF-SEG-03: nome determinístico — nunca reflete o nome original do upload.
-        var extensao = contentType switch
-        {
-            "application/pdf" => ".pdf",
-            "image/png" => ".png",
-            "image/jpeg" => ".jpg",
-            _ => string.Empty
-        };
+        var extensao = FileSignature.ExtensionForContentType(contentType);
         return File(stream, contentType, $"documento-{id}{extensao}");
     }
 }

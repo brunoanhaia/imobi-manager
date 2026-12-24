@@ -335,6 +335,46 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
     }
 
+    [Fact]
+    public async Task Upload_SpoofedImageContent_Returns400()
+    {
+        var admin = await _api.ClienteAdminAsync();
+
+        // Extensão e Content-Type de imagem, conteúdo HTML: rejeitado pelos magic bytes.
+        using var form = new MultipartFormDataContent();
+        var html = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes("<html><script>alert(1)</script></html>"));
+        html.Headers.ContentType = MediaTypeHeaderValue.Parse("image/png");
+        form.Add(html, "arquivo", "rg.png");
+        form.Add(new StringContent("rg"), "tipo");
+
+        var resposta = await admin.PostAsync("/api/documentos/pessoa/4", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task ImovelFoto_ValidPngWithForgedHeaders_UsesDerivedTypeAndDeterministicName()
+    {
+        var admin = await _api.ClienteAdminAsync();
+        var imovelId = await CriarImovelLocavelAsync(admin);
+
+        using var form = new MultipartFormDataContent();
+        var png = new ByteArrayContent(ApiFixture.PngBytes());
+        png.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html");
+        form.Add(png, "arquivos", "casa.jpeg");
+
+        var upload = await admin.PostAsync($"/api/imoveis/{imovelId}/fotos", form);
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+        var fotos = await ApiFixture.LerJsonAsync(upload);
+        var fotoId = fotos[0].GetProperty("id").GetInt32();
+
+        var arquivo = await admin.GetAsync($"/api/imoveis/fotos/{fotoId}/arquivo");
+        Assert.Equal(HttpStatusCode.OK, arquivo.StatusCode);
+        Assert.Equal("image/png", arquivo.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", arquivo.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Contains($"foto-{fotoId}.png", arquivo.Content.Headers.ContentDisposition?.ToString());
+    }
+
     // ------------------------------------------------------------------ cláusulas (acesso de leitura a todos)
 
     [Fact]

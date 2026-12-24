@@ -9,7 +9,6 @@ namespace ImobiManager.Api.Services;
 
 public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUser currentUser)
 {
-    private static readonly string[] ExtensoesValidas = { ".pdf", ".jpg", ".jpeg", ".png" };
     private const long TamanhoMaxBytes = 15 * 1024 * 1024; // 15 MB
 
     private static readonly Dictionary<DocumentoTipo, string> Rotulos = new()
@@ -96,32 +95,36 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     {
         var pessoa = await db.Pessoas.FirstOrDefaultAsync(p => p.Id == pessoaId)
             ?? throw new NotFoundException("Pessoa não encontrada.");
-        if (arquivo.Length == 0) throw new ValidationException("Arquivo vazio.");
-        if (arquivo.Length > TamanhoMaxBytes)
-            throw new ValidationException("Arquivo maior que o limite de 15 MB.");
-
-        var extensao = Path.GetExtension(arquivo.FileName).ToLowerInvariant();
-        if (!ExtensoesValidas.Contains(extensao))
-            throw new ValidationException("Formato inválido. Aceitos: PDF, JPG ou PNG.");
+        var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.DocumentKinds, TamanhoMaxBytes);
         if (validade.HasValue && validade.Value < DateOnly.FromDateTime(DateTime.UtcNow))
             throw new ValidationException("A validade do documento deve ser futura.");
 
-        await using var stream = arquivo.OpenReadStream();
-        var key = await storage.SaveAsync($"documentos/{pessoaId}", arquivo.FileName, stream, arquivo.ContentType);
-
+        var contentType = FileSignature.ContentType(kind);
         var documento = new Documento
         {
             PessoaId = pessoaId,
             Tipo = tipo,
-            NomeArquivoOriginal = arquivo.FileName,
-            StorageKey = key,
-            ContentType = arquivo.ContentType,
-            TamanhoBytes = arquivo.Length,
+            NomeArquivoOriginal = FileSignature.SafeDisplayName(arquivo.FileName),
+            ContentType = contentType,
+            TamanhoBytes = content.Length,
             Status = DocumentoStatus.EmAnalise,
             Validade = validade
         };
-        db.Documentos.Add(documento);
-        await db.SaveChangesAsync();
+
+        var savedKey = string.Empty;
+        try
+        {
+            await using var stream = new MemoryStream(content);
+            savedKey = await storage.SaveAsync($"documentos/{pessoaId}", $"documento{FileSignature.Extension(kind)}", stream, contentType);
+            documento.StorageKey = savedKey;
+            db.Documentos.Add(documento);
+            await db.SaveChangesAsync();
+        }
+        catch
+        {
+            if (savedKey.Length > 0) await storage.DeleteAllQuietlyAsync([savedKey]);
+            throw;
+        }
         return await ObterAsync(documento.Id);
     }
 
