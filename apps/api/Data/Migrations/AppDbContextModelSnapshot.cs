@@ -649,6 +649,36 @@ namespace ImobiManager.Api.Data.Migrations
                     b.ToTable("mensalidades", (string)null);
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.NotificacaoEnviada", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("EnviadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MensalidadeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Data");
+
+                    b.HasIndex("MensalidadeId", "Tipo", "Data")
+                        .IsUnique();
+
+                    b.ToTable("notificacoes_enviadas", (string)null);
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Pessoa", b =>
                 {
                     b.Property<int>("Id")
@@ -1045,6 +1075,17 @@ namespace ImobiManager.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Contrato");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.NotificacaoEnviada", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Mensalidade", "Mensalidade")
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Mensalidade");
                 });
 
             modelBuilder.Entity("ImobiManager.Api.Domain.Reajuste", b =>

@@ -318,3 +318,20 @@ public class CobrancaConfiguration : IEntityTypeConfiguration<Cobranca>
         b.HasIndex(x => new { x.MensalidadeId, x.Status });
     }
 }
+
+public class NotificacaoEnviadaConfiguration : IEntityTypeConfiguration<NotificacaoEnviada>
+{
+    public void Configure(EntityTypeBuilder<NotificacaoEnviada> b)
+    {
+        b.ToTable("notificacoes_enviadas");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).HasConversion<int>();
+
+        b.HasOne(x => x.Mensalidade).WithMany()
+            .HasForeignKey(x => x.MensalidadeId).OnDelete(DeleteBehavior.Cascade);
+
+        b.HasIndex(x => x.Data);
+        // Idempotency per (mensalidade, tipo, dia), also enforced by the database.
+        b.HasIndex(x => new { x.MensalidadeId, x.Tipo, x.Data }).IsUnique();
+    }
+}

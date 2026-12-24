@@ -130,5 +130,8 @@ public class PessoaService(AppDbContext db)
         }
         if (p.EnderecoUf is not null && p.EnderecoUf.Length != 2)
             throw new ValidationException("A UF deve ter 2 caracteres.");
+        // Single bare address only: MailMessage turns commas into a recipient list.
+        if (p.Email is not null && !Email.EnderecoUnicoValido(p.Email))
+            throw new ValidationException("O e-mail informado é inválido.");
     }
 }

@@ -155,6 +155,7 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp")
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<NotificacaoService>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
 builder.Services.AddHttpClient<IndiceService>();
 builder.Services.Configure<BoletoOptions>(builder.Configuration.GetSection("Boletos"));
