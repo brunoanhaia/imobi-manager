@@ -1,7 +1,9 @@
 using System.Net;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
+using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Notificacoes;
+using ImobiManager.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -43,7 +45,7 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Login_LocksOutWrongPasswords_ButCorrectPasswordStillWorks()
+    public async Task Login_LocksOutAccountAndIpPair_OtherIpStillWorks()
     {
         var email = $"lockout-{Guid.NewGuid():N}@example.com";
         const string senha = "Str0ng!Password#2026";
@@ -62,9 +64,13 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
             Assert.Equal(esperado, resposta.StatusCode);
         }
 
-        var respostaCorreta = await client.PostAsync("/api/auth/login", ApiFixture.Json(new { email, senha }));
+        var bloqueada = await client.PostAsync("/api/auth/login", ApiFixture.Json(new { email, senha }));
+        Assert.Equal(HttpStatusCode.TooManyRequests, bloqueada.StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, respostaCorreta.StatusCode);
+        using var scope = _api.Services.CreateScope();
+        var auth = scope.ServiceProvider.GetRequiredService<AuthService>();
+        var outroIp = await auth.LoginAsync(new LoginRequest(email, senha), "203.0.113.42");
+        Assert.False(string.IsNullOrWhiteSpace(outroIp.Token));
     }
 
     [Fact]

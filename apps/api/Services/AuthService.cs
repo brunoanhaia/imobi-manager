@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data;
+using System.Net;
 using System.Net.Mail;
 using ImobiManager.Api.Auth;
 using ImobiManager.Api.Common;
@@ -14,26 +15,31 @@ public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle th
 {
     private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("invalid-password-placeholder");
 
-    public async Task<LoginResponse> LoginAsync(LoginRequest request)
+    public async Task<LoginResponse> LoginAsync(LoginRequest request, string? clientIp)
     {
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var key = LoginThrottle.Key(email, clientIp);
+        // Check before BCrypt so a blocked (account + IP) pair costs no password hash work.
+        if (throttle.IsLocked(key, DateTimeOffset.UtcNow))
+            throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
+
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
         var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
         if (usuario is null || !passwordValid || !usuario.Ativo)
         {
-            var attempts = throttle.RegisterFailure(email, DateTimeOffset.UtcNow);
+            var attempts = throttle.RegisterFailure(key, DateTimeOffset.UtcNow);
             if (attempts >= LoginThrottle.MaxFailedAttempts)
                 throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
             throw new UnauthorizedException("E-mail ou senha inválidos.");
         }
 
-        throttle.Reset(email);
+        throttle.Reset(key);
         var token = jwt.GerarToken(usuario);
         return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
     }
 }
 
-/// <summary>Process-local, per-account login lockout with atomic failure counting.</summary>
+/// <summary>Process-local, per-(account + client IP) login lockout with atomic failure counting.</summary>
 public sealed class LoginThrottle
 {
     public const int MaxFailedAttempts = 5;
@@ -51,6 +57,29 @@ public sealed class LoginThrottle
     private long _nextPruneTicks;
 
     internal int Count => _states.Count;
+
+    public static string Key(string normalizedEmail, string? clientIp)
+    {
+        var ip = "anon";
+        if (!string.IsNullOrWhiteSpace(clientIp) && IPAddress.TryParse(clientIp, out var address))
+        {
+            if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+            ip = address.ToString();
+        }
+        return $"{normalizedEmail}|{ip}";
+    }
+
+    public bool IsLocked(string key, DateTimeOffset now)
+    {
+        if (!_states.TryGetValue(key, out var state)) return false;
+        lock (state)
+        {
+            if (state.LockedUntil is { } locked && locked > now) return true;
+            if (state.LockedUntil is not null || state.ExpiresAt <= now)
+                _states.TryRemove(key, out _);
+            return false;
+        }
+    }
 
     public int RegisterFailure(string key, DateTimeOffset now)
     {
@@ -77,6 +106,14 @@ public sealed class LoginThrottle
     {
         if (_states.TryGetValue(key, out var state))
             lock (state) _states.TryRemove(key, out _);
+    }
+
+    public void ResetAccount(string normalizedEmail)
+    {
+        var prefix = $"{normalizedEmail}|";
+        foreach (var key in _states.Keys)
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+                Reset(key);
     }
 
     // ponytail: bounded map; under an email-flood attack eviction may drop a lockout, with the per-IP limiter as front line.
@@ -227,6 +264,6 @@ public class UsuarioService(AppDbContext db, LoginThrottle throttle)
         await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
             .SetProperty(u => u.SenhaHash, senhaHash)
             .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
-        throttle.Reset(email.Trim().ToLowerInvariant());
+        throttle.ResetAccount(email.Trim().ToLowerInvariant());
     }
 }

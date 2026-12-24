@@ -58,6 +58,50 @@ public class LoginThrottleTests
     }
 
     [Fact]
+    public void IsLocked_IsScopedToKey_AndExpires()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        var key = LoginThrottle.Key("user@example.com", "203.0.113.10");
+        var otherIp = LoginThrottle.Key("user@example.com", "203.0.113.11");
+
+        for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
+            throttle.RegisterFailure(key, now);
+
+        Assert.True(throttle.IsLocked(key, now));
+        Assert.False(throttle.IsLocked(otherIp, now));
+        Assert.False(throttle.IsLocked(key, now.AddMinutes(16)));
+    }
+
+    [Fact]
+    public void Key_NormalizesMappedIpv4_AndFallsBackToAnon()
+    {
+        Assert.Equal("user@example.com|203.0.113.10",
+            LoginThrottle.Key("user@example.com", "::ffff:203.0.113.10"));
+        Assert.Equal("user@example.com|anon", LoginThrottle.Key("user@example.com", null));
+    }
+
+    [Fact]
+    public void ResetAccount_ClearsAllIpsForAccount()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        var key1 = LoginThrottle.Key("user@example.com", "203.0.113.10");
+        var key2 = LoginThrottle.Key("user@example.com", "203.0.113.11");
+        for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
+        {
+            throttle.RegisterFailure(key1, now);
+            throttle.RegisterFailure(key2, now);
+        }
+
+        throttle.ResetAccount("user@example.com");
+
+        Assert.False(throttle.IsLocked(key1, now));
+        Assert.False(throttle.IsLocked(key2, now));
+        Assert.Equal(1, throttle.RegisterFailure(key1, now));
+    }
+
+    [Fact]
     public void ManyDistinctKeys_StayBounded()
     {
         var throttle = new LoginThrottle();
