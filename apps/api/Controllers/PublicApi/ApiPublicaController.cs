@@ -1,9 +1,13 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Feeds;
 using ImobiManager.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Caching.Memory;
@@ -11,19 +15,59 @@ using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Controllers.PublicApi;
 
-/// <summary>Valida o token da API pública (header X-Api-Token ou query ?token=).</summary>
+/// <summary>Escopo do token aceito em cada endpoint da API pública.</summary>
+public enum PublicaEscopo
+{
+    /// <summary>Token do site — somente via header X-Api-Token (nunca em query string).</summary>
+    Site,
+    /// <summary>Token dos feeds dos portais — via header ou query ?token=.</summary>
+    Feeds,
+    /// <summary>Foto pública: token do site (header) ou dos feeds (header/query).</summary>
+    Qualquer
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class PublicaEscopoAttribute(PublicaEscopo escopo) : Attribute
+{
+    public PublicaEscopo Escopo { get; } = escopo;
+}
+
+/// <summary>Valida o token da API pública conforme o escopo do endpoint, em tempo constante.</summary>
 public class PublicaTokenFilter(PublicaOptions opts) : IAuthorizationFilter
 {
     public void OnAuthorization(AuthorizationFilterContext context)
     {
-        var fornecido = context.HttpContext.Request.Query["token"].FirstOrDefault()
-            ?? context.HttpContext.Request.Headers["X-Api-Token"].FirstOrDefault();
+        var req = context.HttpContext.Request;
+        var escopo = context.ActionDescriptor.EndpointMetadata.OfType<PublicaEscopoAttribute>()
+                         .LastOrDefault()?.Escopo
+                     ?? (context.ActionDescriptor as ControllerActionDescriptor)?.MethodInfo
+                         .GetCustomAttribute<PublicaEscopoAttribute>()?.Escopo
+                     ?? PublicaEscopo.Site;
+        var header = req.Headers["X-Api-Token"].FirstOrDefault();
+        var query = req.Query["token"].FirstOrDefault();
 
-        if (string.IsNullOrEmpty(opts.Token) || fornecido != opts.Token)
+        var autorizado = escopo switch
+        {
+            PublicaEscopo.Feeds => Igual(header, opts.TokenFeeds) || Igual(query, opts.TokenFeeds),
+            PublicaEscopo.Qualquer => Igual(header, opts.Token) || Igual(header, opts.TokenFeeds)
+                                      || Igual(query, opts.TokenFeeds),
+            _ => Igual(header, opts.Token),
+        };
+
+        if (!autorizado)
         {
             context.Result = new UnauthorizedObjectResult(
                 new { title = "Token de API inválido ou ausente.", status = 401 });
         }
+    }
+
+    /// <summary>Comparação em tempo constante: não vaza prefixo do token por diferença de tempo.</summary>
+    private static bool Igual(string? fornecido, string esperado)
+    {
+        if (string.IsNullOrEmpty(fornecido) || string.IsNullOrEmpty(esperado)) return false;
+        var a = Encoding.UTF8.GetBytes(fornecido);
+        var b = Encoding.UTF8.GetBytes(esperado);
+        return a.Length == b.Length && CryptographicOperations.FixedTimeEquals(a, b);
     }
 }
 
@@ -83,6 +127,7 @@ public class ApiPublicaController(
     }
 
     /// <summary>Foto pública (usada pelo site e pelos feeds dos portais).</summary>
+    [PublicaEscopo(PublicaEscopo.Qualquer)]
     [HttpGet("fotos/{fotoId:int}")]
     public async Task<IActionResult> Foto(int fotoId)
     {
@@ -92,6 +137,7 @@ public class ApiPublicaController(
     }
 
     /// <summary>Feed XML padrão VRSync (RF-PORT-01): zap (Zap+VivaReal) ou olx.</summary>
+    [PublicaEscopo(PublicaEscopo.Feeds)]
     [HttpGet("feeds/{portal}")]
     public async Task<IActionResult> Feed(string portal)
     {
@@ -101,13 +147,14 @@ public class ApiPublicaController(
 
     /// <summary>Formulário de interesse do site → lead com origem rastreável (RF-LEAD-01).</summary>
     [HttpPost("leads")]
-    public async Task<ActionResult<LeadDto>> Lead([FromBody] CreateLeadPublicoDto dto)
+    public async Task<ActionResult<PublicLeadDto>> Lead([FromBody] CreateLeadPublicoDto dto)
     {
         if (dto.ImovelId.HasValue && !await publica.ImovelPublicadoAsync(dto.ImovelId.Value))
             throw new ValidationException("Imóvel não está publicado para contato.");
 
         var lead = await leads.CriarPublicoAsync(dto);
-        return CreatedAtAction(nameof(Lead), new { id = lead.Id }, lead);
+        // Sem Location (a rota é POST-only) e sem dados internos do imóvel/lead.
+        return StatusCode(StatusCodes.Status201Created, new PublicLeadDto(lead.Id, lead.CriadoEm));
     }
 }
 

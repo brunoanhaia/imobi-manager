@@ -43,6 +43,9 @@ public record PublicImovelDto(
     decimal? ValorVenda,
     decimal ValorCondominio,
     decimal ValorIptu,
-    /// <summary>Ids das fotos — o site monta as URLs com o token da API.</summary>
+    /// <summary>Ids das fotos — o site busca cada foto pelo proxy server-side /api/fotos/{id}.</summary>
     IReadOnlyList<int> FotoIds
 );
+
+/// <summary>Resposta mínima do POST público de lead — nada de dados internos do imóvel ou do lead.</summary>
+public record PublicLeadDto(int Id, DateTime RecebidoEm);

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { enviarLead } from '@/lib/api';
 
 interface Props {
   imovelId: number;
@@ -24,18 +23,29 @@ export default function FormContato({ imovelId }: Props) {
     }
     setEstado('enviando');
     setErro(null);
-    const resultado = await enviarLead({
-      nome,
-      email: email || undefined,
-      telefone: telefone || undefined,
-      mensagem: mensagem || undefined,
-      imovelId,
-    });
-    if (resultado.ok) {
-      setEstado('ok');
-    } else {
+    try {
+      // Route Handler do próprio site: o token da API fica no servidor.
+      const res = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome,
+          email: email || undefined,
+          telefone: telefone || undefined,
+          mensagem: mensagem || undefined,
+          imovelId,
+        }),
+      });
+      const resultado = (await res.json().catch(() => ({}))) as { ok?: boolean; erro?: string };
+      if (res.ok && resultado.ok) {
+        setEstado('ok');
+      } else {
+        setEstado('erro');
+        setErro(resultado.erro ?? 'Tente novamente.');
+      }
+    } catch {
       setEstado('erro');
-      setErro(resultado.erro ?? 'Tente novamente.');
+      setErro('Serviço indisponível. Tente novamente em instantes.');
     }
   };
 

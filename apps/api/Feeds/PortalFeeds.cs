@@ -10,8 +10,10 @@ namespace ImobiManager.Api.Feeds;
 /// <summary>Configuração da API pública v1 e dos feeds (RF-APIPUB-01 / RF-PORT-01).</summary>
 public class PublicaOptions
 {
-    /// <summary>Token compartilhado pelo site e consumido pelos crawlers dos portais.</summary>
+    /// <summary>Token do site (server-side, header X-Api-Token).</summary>
     public string Token { get; set; } = string.Empty;
+    /// <summary>Token dos crawlers dos portais (feeds e fotos), aceito via header ou ?token=.</summary>
+    public string TokenFeeds { get; set; } = string.Empty;
     /// <summary>Base pública usada para montar URLs de fotos nos feeds (ex.: https://imobiliaria.com.br).</summary>
     public string BaseUrl { get; set; } = "http://localhost:5080";
     public int CacheSegundos { get; set; } = 60;
@@ -68,7 +70,7 @@ internal static class VrsyncXml
     private static XElement Listagem(Imovel i, EmpresaOptions empresa, PublicaOptions publica)
     {
         var fotos = i.Fotos.OrderBy(f => f.Ordem)
-            .Select(f => $"{publica.BaseUrl.TrimEnd('/')}/api/publica/v1/fotos/{f.Id}?token={Uri.EscapeDataString(publica.Token)}")
+            .Select(f => $"{publica.BaseUrl.TrimEnd('/')}/api/publica/v1/fotos/{f.Id}?token={Uri.EscapeDataString(publica.TokenFeeds)}")
             .ToList();
 
         return new XElement("Listing",

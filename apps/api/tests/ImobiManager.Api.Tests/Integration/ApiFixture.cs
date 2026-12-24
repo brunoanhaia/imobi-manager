@@ -22,6 +22,7 @@ public class ApiFixture : WebApplicationFactory<Program>
 
     public static readonly string JwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
     public static readonly string PublicToken = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+    public static readonly string PublicFeedsToken = "feeds-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     public static readonly string SenhaAdmin = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
     public static readonly string SenhaCorretora = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
     public static readonly string SenhaFinanceiro = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
@@ -48,12 +49,29 @@ public class ApiFixture : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Database", TestConnection);
         builder.UseSetting("Jwt:Secret", JwtSecret);
         builder.UseSetting("ApiPublica:Token", PublicToken);
+        builder.UseSetting("ApiPublica:TokenFeeds", PublicFeedsToken);
         builder.UseSetting("Seed:AdminPassword", SenhaAdmin);
         builder.UseSetting("Seed:CorretorPassword", SenhaCorretora);
         builder.UseSetting("Seed:FinanceiroPassword", SenhaFinanceiro);
     }
 
     public HttpClient Client() => CreateClient();
+
+    /// <summary>Cliente da API pública com o token do site no header X-Api-Token.</summary>
+    public HttpClient ClienteSite()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Token", PublicToken);
+        return client;
+    }
+
+    /// <summary>Cliente da API pública com o token dos feeds/portais no header X-Api-Token.</summary>
+    public HttpClient ClienteFeeds()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Token", PublicFeedsToken);
+        return client;
+    }
 
     public async Task<string> TokenAdminAsync()
     {

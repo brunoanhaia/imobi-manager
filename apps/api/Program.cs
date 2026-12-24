@@ -29,7 +29,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ============================================================ segurança: fail-fast (RNF-SEG-01)
 // Nenhum segredo tem valor padrão no código: tudo vem de variáveis de ambiente
-// (Jwt__Secret, ApiPublica__Token, ConnectionStrings__Database, Seed__*).
+// (Jwt__Secret, ApiPublica__Token, ApiPublica__TokenFeeds, ConnectionStrings__Database, Seed__*).
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
     throw new InvalidOperationException(
@@ -48,6 +48,17 @@ if (publicaToken.Length < 16)
     throw new InvalidOperationException(
         "ApiPublica:Token muito curto: use pelo menos 16 caracteres.");
 
+var publicaTokenFeeds = builder.Configuration["ApiPublica:TokenFeeds"];
+if (string.IsNullOrWhiteSpace(publicaTokenFeeds))
+    throw new InvalidOperationException(
+        "ApiPublica:TokenFeeds não configurado. Defina a variável de ambiente ApiPublica__TokenFeeds.");
+if (publicaTokenFeeds.Length < 16)
+    throw new InvalidOperationException(
+        "ApiPublica:TokenFeeds muito curto: use pelo menos 16 caracteres.");
+if (publicaTokenFeeds == publicaToken)
+    throw new InvalidOperationException(
+        "ApiPublica:TokenFeeds deve ser diferente de ApiPublica:Token (tokens separados para site e portais).");
+
 if (builder.Environment.IsProduction())
 {
     if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ConnectionStrings__Database")))
@@ -59,6 +70,9 @@ if (builder.Environment.IsProduction())
     if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__Token")))
         throw new InvalidOperationException(
             "Em produção o token público deve vir da variável de ambiente ApiPublica__Token.");
+    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__TokenFeeds")))
+        throw new InvalidOperationException(
+            "Em produção o token dos feeds deve vir da variável de ambiente ApiPublica__TokenFeeds.");
 }
 
 // ============================================================ persistência
