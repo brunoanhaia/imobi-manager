@@ -48,11 +48,12 @@ public class ProductionStartupTests : IAsyncLifetime
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
-    private ServiceProvider BuildServices(string? bootstrapPassword, string? bootstrapEmail = null)
+    private ServiceProvider BuildServices(string? bootstrapPassword, string? bootstrapEmail = null, string? adminNome = null)
     {
         var settings = new Dictionary<string, string?> { ["ConnectionStrings:Database"] = ConnectionString };
         if (bootstrapPassword != null) settings["Bootstrap:AdminPassword"] = bootstrapPassword;
         if (bootstrapEmail != null) settings["Bootstrap:AdminEmail"] = bootstrapEmail;
+        if (adminNome != null) settings["Bootstrap:AdminNome"] = adminNome;
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -99,5 +100,17 @@ public class ProductionStartupTests : IAsyncLifetime
 
         using (var db = NewContext())
             Assert.Single(await db.Usuarios.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_falls_back_to_defaults_when_env_values_are_blank()
+    {
+        using (var services = BuildServices("bootstrap-pass-123", bootstrapEmail: "", adminNome: "   "))
+            await DbInitializer.InitializeAsync(services, Environment("Production"));
+
+        using var db = NewContext();
+        var admin = Assert.Single(await db.Usuarios.ToListAsync());
+        Assert.Equal("admin@imobiliaria.local", admin.Email);
+        Assert.Equal("Administrador", admin.Nome);
     }
 }

@@ -60,8 +60,8 @@ public static class DbInitializer
 
         db.Usuarios.Add(new Usuario
         {
-            Nome = configuration["Bootstrap:AdminNome"] ?? "Administrador",
-            Email = configuration["Bootstrap:AdminEmail"] ?? "admin@imobiliaria.local",
+            Nome = TextoOu(configuration, "Bootstrap:AdminNome", "Administrador"),
+            Email = TextoOu(configuration, "Bootstrap:AdminEmail", "admin@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senha),
             Role = UsuarioRole.Admin
         });
@@ -89,6 +89,13 @@ public static class DbInitializer
         await create.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Blank or whitespace-only env values (e.g. `VAR:-`) fall back to the default.</summary>
+    private static string TextoOu(IConfiguration configuration, string chave, string padrao)
+    {
+        var valor = configuration[chave];
+        return string.IsNullOrWhiteSpace(valor) ? padrao : valor.Trim();
+    }
+
     /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
@@ -114,19 +121,19 @@ public static class DbInitializer
         var admin = new Usuario
         {
             Nome = "Administrador",
-            Email = configuration["Seed:AdminEmail"] ?? "admin@imobiliaria.local",
+            Email = TextoOu(configuration, "Seed:AdminEmail", "admin@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaAdmin), Role = UsuarioRole.Admin
         };
         var corretora = new Usuario
         {
             Nome = "Ana Corretora",
-            Email = configuration["Seed:CorretorEmail"] ?? "corretora@imobiliaria.local",
+            Email = TextoOu(configuration, "Seed:CorretorEmail", "corretora@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaCorretora), Role = UsuarioRole.Corretor
         };
         var financeiro = new Usuario
         {
             Nome = "Carlos Financeiro",
-            Email = configuration["Seed:FinanceiroEmail"] ?? "financeiro@imobiliaria.local",
+            Email = TextoOu(configuration, "Seed:FinanceiroEmail", "financeiro@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaFinanceiro), Role = UsuarioRole.Financeiro
         };
         db.Usuarios.AddRange(admin, corretora, financeiro);
