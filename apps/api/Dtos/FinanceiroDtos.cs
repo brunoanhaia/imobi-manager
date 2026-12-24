@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ImobiManager.Api.Domain;
 
 namespace ImobiManager.Api.Dtos;
@@ -32,4 +33,9 @@ public record MensalidadeDto(
     decimal? JurosMora
 );
 
-public record BaixarMensalidadeDto(DateOnly? DataPagamento, decimal? ValorPago, FormaPagamento FormaPagamento, string? Observacao);
+public record BaixarMensalidadeDto(
+    DateOnly? DataPagamento,
+    [Range(typeof(decimal), "0", "1000000000")] decimal? ValorPago,
+    [EnumDataType(typeof(FormaPagamento))] FormaPagamento FormaPagamento,
+    [MaxLength(500)] string? Observacao
+);

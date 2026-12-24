@@ -90,6 +90,8 @@ public class LeadService(AppDbContext db, ICurrentUser currentUser)
         string? nome, string? email, string? telefone, string? mensagem, int? imovelId, LeadOrigem origem)
     {
         if (string.IsNullOrWhiteSpace(nome)) throw new ValidationException("O nome é obrigatório.");
+        if (!string.IsNullOrWhiteSpace(email) && !OptionalEmailAttribute.IsValidEmail(email))
+            throw new ValidationException("E-mail inválido.");
         if (string.IsNullOrWhiteSpace(email) && string.IsNullOrWhiteSpace(telefone))
             throw new ValidationException("Informe ao menos e-mail ou telefone para contato.");
         if (imovelId.HasValue && !await db.Imoveis.AnyAsync(i => i.Id == imovelId.Value))

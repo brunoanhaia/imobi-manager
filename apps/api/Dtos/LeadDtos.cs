@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Domain;
 
 namespace ImobiManager.Api.Dtos;
@@ -36,11 +38,27 @@ public record LeadDto(
 );
 
 /// <summary>Lead criado pela API pública (site) — origem fixada em "Site".</summary>
-public record CreateLeadPublicoDto(string Nome, string? Email, string? Telefone, string? Mensagem, int? ImovelId);
+public record CreateLeadPublicoDto(
+    [Required, MaxLength(150)] string Nome,
+    [OptionalEmail, MaxLength(200)] string? Email,
+    [MaxLength(30)] string? Telefone,
+    string? Mensagem,
+    [Range(1, int.MaxValue)] int? ImovelId
+);
 
 /// <summary>Lead registrado manualmente pela equipe (ex.: contato vindo por WhatsApp ou portal).</summary>
-public record CreateLeadManualDto(string Nome, string? Email, string? Telefone, string? Mensagem, int? ImovelId, LeadOrigem Origem);
+public record CreateLeadManualDto(
+    [Required, MaxLength(150)] string Nome,
+    [OptionalEmail, MaxLength(200)] string? Email,
+    [MaxLength(30)] string? Telefone,
+    string? Mensagem,
+    [Range(1, int.MaxValue)] int? ImovelId,
+    [EnumDataType(typeof(LeadOrigem))] LeadOrigem Origem
+);
 
-public record UpdateLeadDto(LeadStatus Status, int? CorretorResponsavelId);
+public record UpdateLeadDto(
+    [EnumDataType(typeof(LeadStatus))] LeadStatus Status,
+    [Range(1, int.MaxValue)] int? CorretorResponsavelId
+);
 
-public record CreateInteracaoDto(string Texto);
+public record CreateInteracaoDto([Required] string Texto);

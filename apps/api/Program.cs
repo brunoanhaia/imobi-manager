@@ -19,6 +19,7 @@ using ImobiManager.Api.Services;
 using ImobiManager.Api.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -99,6 +100,18 @@ builder.Services.AddControllers().AddJsonOptions(o =>
     o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase; // RNF-API-02
     o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
 });
+// DTO validation failures keep the same ProblemDetails shape as ExceptionMiddleware (title + errors).
+builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseFactory = ctx =>
+{
+    var erros = ctx.ModelState
+        .Where(e => e.Value is { Errors.Count: > 0 })
+        .ToDictionary(e => e.Key, e => e.Value!.Errors.Select(err => err.ErrorMessage).ToArray());
+    return new BadRequestObjectResult(new ValidationProblemDetails(erros)
+    {
+        Title = "Dados inválidos.",
+        Status = StatusCodes.Status400BadRequest
+    });
+});
 builder.Services.AddOpenApi(); // .NET 10 OpenAPI nativo
 
 // ============================================================ CORS (RNF-SEG-05)
@@ -137,8 +150,9 @@ builder.Services.AddRateLimiter(o =>
 });
 
 // ============================================================ uploads (RNF-SEG-03)
+// Global JSON body limit is 1 MB; only multipart upload actions raise it via [RequestSizeLimit(64 MB)].
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 64L * 1024 * 1024);
-builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 64L * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 1L * 1024 * 1024);
 
 // ============================================================ storage (LocalDisk dev / MinIO prod)
 var storageOpts = builder.Configuration.GetSection("Storage").Get<StorageOptions>() ?? new();

@@ -42,6 +42,7 @@ public class ImoveisController(ImovelService service) : ControllerBase
     /// <summary>Upload de fotos (múltiplas por chamada). RNF-SEG-03: limites no pipeline.</summary>
     [HttpPost("{id:int}/fotos")]
     [Authorize(Roles = "Admin,Corretor")]
+    [RequestSizeLimit(64 * 1024 * 1024)]
     public async Task<ActionResult<List<FotoDto>>> AdicionarFotos(
         int id, [FromForm] List<IFormFile> arquivos)
         => Ok(await service.AdicionarFotosAsync(id, arquivos));

@@ -44,6 +44,7 @@ public class VistoriasDetalheController(VistoriaService service) : ControllerBas
 
     /// <summary>Anexa fotos ao laudo (JPG/PNG/WEBP, até 8 MB cada).</summary>
     [HttpPost("{id:int}/fotos")]
+    [RequestSizeLimit(64 * 1024 * 1024)]
     public async Task<ActionResult<List<VistoriaFotoDto>>> AdicionarFotos(
         int id, [FromForm] List<IFormFile> arquivos)
         => Ok(await _service.AdicionarFotosAsync(id, arquivos));

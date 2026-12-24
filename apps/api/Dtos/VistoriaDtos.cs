@@ -1,18 +1,25 @@
+using System.ComponentModel.DataAnnotations;
 using ImobiManager.Api.Domain;
 
 namespace ImobiManager.Api.Dtos;
 
-public record VistoriaItemDto(string Comodo, string Descricao);
-
-public record CreateVistoriaDto(
-    VistoriaTipo Tipo,
-    DateOnly Data,
-    string? ObservacoesGerais,
-    string? AcompanhanteLocatario,
-    List<VistoriaItemDto> Itens
+public record VistoriaItemDto(
+    [Required, MaxLength(80)] string Comodo,
+    [Required] string Descricao
 );
 
-public record RealizarVistoriaDto(string? ObservacoesGerais, string? AcompanhanteLocatario);
+public record CreateVistoriaDto(
+    [EnumDataType(typeof(VistoriaTipo))] VistoriaTipo Tipo,
+    DateOnly Data,
+    string? ObservacoesGerais,
+    [MaxLength(150)] string? AcompanhanteLocatario,
+    [Required] List<VistoriaItemDto> Itens
+);
+
+public record RealizarVistoriaDto(
+    string? ObservacoesGerais,
+    [MaxLength(150)] string? AcompanhanteLocatario
+);
 
 public record VistoriaFotoDto(int Id, string NomeArquivo, int Ordem);
 

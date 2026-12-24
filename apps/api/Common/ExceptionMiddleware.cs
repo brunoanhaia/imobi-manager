@@ -30,6 +30,21 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             await context.Response.WriteAsync(JsonSerializer.Serialize(problem,
                 new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         }
+        catch (BadHttpRequestException ex)
+        {
+            // Kestrel body-size/format failures (413, 400) must not fall through as 500.
+            context.Response.StatusCode = ex.StatusCode;
+            context.Response.ContentType = "application/problem+json";
+            var title = ex.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? "Requisição excede o limite de tamanho."
+                : "Requisição inválida.";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new ProblemDetails
+            {
+                Status = ex.StatusCode,
+                Title = title,
+                Detail = title
+            }, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Erro não tratado");

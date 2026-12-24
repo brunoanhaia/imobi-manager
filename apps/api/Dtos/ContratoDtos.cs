@@ -1,26 +1,30 @@
+using System.ComponentModel.DataAnnotations;
 using ImobiManager.Api.Domain;
 
 namespace ImobiManager.Api.Dtos;
 
-public record CreateParteDto(int PessoaId, PartePapel Papel);
+public record CreateParteDto(
+    [Range(1, int.MaxValue)] int PessoaId,
+    [EnumDataType(typeof(PartePapel))] PartePapel Papel
+);
 
 public record CreateContratoDto(
-    int ImovelId,
+    [Range(1, int.MaxValue)] int ImovelId,
     DateOnly DataInicio,
     DateOnly DataFim,
-    int DiaVencimento,
-    decimal ValorAluguel,
-    decimal? ValorCondominio,
-    decimal? ValorIptu,
-    decimal TaxaAdministracaoPercentual,
-    GarantiaTipo Garantia,
-    decimal? ValorCaucao,
+    [Range(1, 28)] int DiaVencimento,
+    [Range(typeof(decimal), "0", "1000000000")] decimal ValorAluguel,
+    [Range(typeof(decimal), "0", "1000000000")] decimal? ValorCondominio,
+    [Range(typeof(decimal), "0", "1000000000")] decimal? ValorIptu,
+    [Range(typeof(decimal), "0", "100")] decimal TaxaAdministracaoPercentual,
+    [EnumDataType(typeof(GarantiaTipo))] GarantiaTipo Garantia,
+    [Range(typeof(decimal), "0", "1000000000")] decimal? ValorCaucao,
     string? SeguroFiancaNome,
-    IndiceReajuste IndiceReajuste,
-    decimal? PercentualReajusteFixo,
-    int MultaRescisoriaAluguais,
-    List<CreateParteDto> Partes,
-    List<int> ClausulaIds,
+    [EnumDataType(typeof(IndiceReajuste))] IndiceReajuste IndiceReajuste,
+    [Range(typeof(decimal), "0", "100")] decimal? PercentualReajusteFixo,
+    [Range(0, 12)] int MultaRescisoriaAluguais,
+    [Required] List<CreateParteDto> Partes,
+    [Required] List<int> ClausulaIds,
     string? ClausulasExtras,
     string? Observacoes
 );
@@ -91,11 +95,14 @@ public record ContratoDto(
 /// <summary>Pendência documental que bloqueia a criação do contrato.</summary>
 public record PendenciaDocumentalDto(int PessoaId, string PessoaNome, PartePapel Papel, List<DocumentoTipo> TiposPendentes);
 
-public record EncerrarContratoDto(DateOnly DataEfetiva, string? Motivo);
+public record EncerrarContratoDto(DateOnly DataEfetiva, [MaxLength(500)] string? Motivo);
 
 public record EncerrarContratoResultDto(ContratoStatus Status, decimal MultaCobrada, int MensalidadesCanceladas);
 
-public record RenovarContratoDto(DateOnly NovaDataFim, decimal? NovoValorAluguel);
+public record RenovarContratoDto(
+    DateOnly NovaDataFim,
+    [Range(typeof(decimal), "0", "1000000000")] decimal? NovoValorAluguel
+);
 
 public record ReajustarContratoDto(DateOnly Competencia, decimal Percentual);
 

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ImobiManager.Api.Boletos;
@@ -39,4 +40,4 @@ public class CobrancasController(CobrancaService service) : ControllerBase
         => Ok(await service.ListarPorMensalidadeAsync(mensalidadeId));
 }
 
-public record EmitirCobrancaDto(CobrancaVia Via);
+public record EmitirCobrancaDto([EnumDataType(typeof(CobrancaVia))] CobrancaVia Via);

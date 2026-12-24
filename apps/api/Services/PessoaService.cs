@@ -128,6 +128,11 @@ public class PessoaService(AppDbContext db)
                 throw new ValidationException($"O {(p.TipoPessoa == TipoPessoa.Fisica ? "CPF" : "CNPJ")} informado é inválido.");
             p.CpfCnpj = digitos;
         }
+        if (p.Email is not null && !OptionalEmailAttribute.IsValidEmail(p.Email))
+            throw new ValidationException("E-mail inválido.");
+        var papeisValidos = PapelPessoa.Proprietario | PapelPessoa.Locatario | PapelPessoa.Fiador | PapelPessoa.Corretor;
+        if ((p.Papeis & ~papeisValidos) != 0)
+            throw new ValidationException("Papéis inválidos.");
         if (p.EnderecoUf is not null && p.EnderecoUf.Length != 2)
             throw new ValidationException("A UF deve ter 2 caracteres.");
     }

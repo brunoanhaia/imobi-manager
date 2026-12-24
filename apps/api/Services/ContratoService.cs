@@ -18,6 +18,9 @@ public class ContratoService(
     ContratoPdfGenerator pdfGenerator,
     ICurrentUser currentUser)
 {
+    /// <summary>Upper bound for contract term: blocks pathological date ranges (e.g. year 9999) that would fan out thousands of Mensalidade rows.</summary>
+    public const int PrazoMaximoMeses = 120;
+
     // ------------------------------------------------------------------ listagem
 
     public async Task<PagedResult<ContratoResumoDto>> ListarAsync(
@@ -85,7 +88,11 @@ public class ContratoService(
         // RF-CONT-01: datas e condições
         if (dto.DataFim <= dto.DataInicio)
             throw new ValidationException("A data final deve ser posterior à data de início.");
-        if (dto.DataFim < dto.DataInicio.AddMonths(1))
+        var prazoMeses = (dto.DataFim.Year - dto.DataInicio.Year) * 12 + dto.DataFim.Month - dto.DataInicio.Month;
+        if (prazoMeses > PrazoMaximoMeses)
+            throw new ValidationException($"O prazo máximo do contrato é de {PrazoMaximoMeses} meses.");
+        // Dec/9999 is never a full month term and would overflow AddMonths(1).
+        if ((dto.DataInicio.Year == 9999 && dto.DataInicio.Month == 12) || dto.DataFim < dto.DataInicio.AddMonths(1))
             throw new ValidationException("O prazo mínimo do contrato é de 1 mês.");
         if (dto.DiaVencimento is < 1 or > 28)
             throw new ValidationException("O dia de vencimento deve estar entre 1 e 28.");
@@ -248,6 +255,9 @@ public class ContratoService(
             throw new ConflictException("Apenas contratos ativos podem ser renovados.");
         if (dto.NovaDataFim <= contrato.DataFim)
             throw new ValidationException("A nova data final deve ser posterior à vigência atual.");
+        var prazoTotalMeses = (dto.NovaDataFim.Year - contrato.DataInicio.Year) * 12 + dto.NovaDataFim.Month - contrato.DataInicio.Month;
+        if (prazoTotalMeses > PrazoMaximoMeses)
+            throw new ValidationException($"O prazo máximo do contrato é de {PrazoMaximoMeses} meses.");
 
         var limiteAtual = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
         var novoLimite = new DateOnly(dto.NovaDataFim.Year, dto.NovaDataFim.Month, 1);
