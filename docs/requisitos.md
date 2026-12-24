@@ -30,11 +30,13 @@
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 400 genérico (não revela qual campo) | ✅ |
-| RF-AUT-02 | Senhas com BCrypt + mínimo 8 caracteres | Hash nunca persiste em texto puro; criação/alteração de senha <8 chars → 400 | ✅ |
+| RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 401 genérico (não revela qual campo); e-mail malformado → 400 | ✅ |
+| RF-AUT-02 | Senhas com BCrypt + 12–72 caracteres, maiúscula, minúscula, número e especial | Hash nunca persiste em texto puro; criação/alteração fora da política → 400; 5 falhas consecutivas por conta → 429 por 15 min, senha correta continua válida | ✅ |
 | RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | ✅ |
 | RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | ✅ |
 | RF-AUT-05 | Revogação de JWT por versão + estado ativo | Token contém claim `ver` conferido com `Usuario.TokenVersion` e `Ativo` em toda requisição autenticada; troca de papel, senha ou desativação → 401; token sem `ver` → 401; único Admin ativo não pode ser rebaixado/desativado (409) | ✅ |
+
+Limites HTTP: corpo padrão de 1 MB (64 MB nos uploads de fotos), `Cache-Control: no-store` em respostas autenticadas, CSP `default-src 'none'` em Production e headers `nosniff`/`DENY`/`no-referrer`. Atrás de proxy reverso, configure `ForwardedHeaders__KnownProxies__0` para confiar em `X-Forwarded-For`/`X-Forwarded-Proto`.
 
 Matriz RBAC (rota → perfis permitidos):
 

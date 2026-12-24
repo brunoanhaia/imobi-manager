@@ -17,19 +17,29 @@ public class LoginThrottleTests
             .ToArray();
 
         Assert.Equal(Enumerable.Range(1, 20), attempts);
-        Assert.True(throttle.IsLocked("user@example.com", now));
     }
 
     [Fact]
-    public void Reset_ClearsLockout()
+    public void Reset_ClearsFailures()
     {
         var throttle = new LoginThrottle();
         var now = DateTimeOffset.UtcNow;
         for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
             throttle.RegisterFailure("user@example.com", now);
 
-        Assert.True(throttle.IsLocked("user@example.com", now));
         throttle.Reset("user@example.com");
-        Assert.False(throttle.IsLocked("user@example.com", now));
+
+        Assert.Equal(1, throttle.RegisterFailure("user@example.com", now));
+    }
+
+    [Fact]
+    public void WindowExpiry_StartsNewCount()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        for (var i = 0; i < LoginThrottle.MaxFailedAttempts; i++)
+            throttle.RegisterFailure("user@example.com", now);
+
+        Assert.Equal(1, throttle.RegisterFailure("user@example.com", now.AddMinutes(16)));
     }
 }

@@ -36,11 +36,16 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Login_LocksOutAfterFiveFailures()
+    public async Task Login_LocksOutWrongPasswords_ButCorrectPasswordStillWorks()
     {
-        var client = _api.Client();
         var email = $"lockout-{Guid.NewGuid():N}@example.com";
+        const string senha = "Str0ng!Password#2026";
+        var admin = await _api.ClienteAdminAsync();
+        var criado = await admin.PostAsync("/api/usuarios",
+            ApiFixture.Json(new { nome = "Lockout Reset", email, senha, role = "Corretor" }));
+        criado.EnsureSuccessStatusCode();
 
+        var client = _api.Client();
         for (var attempt = 1; attempt <= 5; attempt++)
         {
             var resposta = await client.PostAsync("/api/auth/login",
@@ -49,6 +54,10 @@ public class SecurityHardeningTests : IClassFixture<ApiFixture>
             var esperado = attempt < 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.TooManyRequests;
             Assert.Equal(esperado, resposta.StatusCode);
         }
+
+        var respostaCorreta = await client.PostAsync("/api/auth/login", ApiFixture.Json(new { email, senha }));
+
+        Assert.Equal(HttpStatusCode.OK, respostaCorreta.StatusCode);
     }
 
     [Fact]

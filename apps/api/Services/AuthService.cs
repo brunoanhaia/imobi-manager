@@ -17,9 +17,6 @@ public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle th
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
-        if (throttle.IsLocked(email, DateTimeOffset.UtcNow))
-            throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
-
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
         var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
         if (usuario is null || !passwordValid || !usuario.Ativo)
@@ -49,20 +46,6 @@ public sealed class LoginThrottle
     }
 
     private readonly ConcurrentDictionary<string, State> _states = new(StringComparer.Ordinal);
-
-    public bool IsLocked(string key, DateTimeOffset now)
-    {
-        if (!_states.TryGetValue(key, out var state)) return false;
-        lock (state)
-        {
-            if (state.ExpiresAt <= now)
-            {
-                _states.TryRemove(key, out _);
-                return false;
-            }
-            return state.Count >= MaxFailedAttempts;
-        }
-    }
 
     public int RegisterFailure(string key, DateTimeOffset now)
     {
