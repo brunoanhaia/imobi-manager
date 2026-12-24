@@ -38,6 +38,16 @@ public class ProductionStartupTests : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    private static async Task<bool> DatabaseExistsAsync(string database)
+    {
+        var admin = new NpgsqlConnectionStringBuilder(ApiFixture.BaseConnectionString) { Database = "postgres" };
+        await using var conn = new NpgsqlConnection(admin.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @nome", conn);
+        cmd.Parameters.AddWithValue("nome", database);
+        return await cmd.ExecuteScalarAsync() is not null;
+    }
+
     private static IHostEnvironment Environment(string name) => new FakeEnvironment(name);
 
     private sealed class FakeEnvironment(string name) : IHostEnvironment
@@ -112,5 +122,43 @@ public class ProductionStartupTests : IAsyncLifetime
         var admin = Assert.Single(await db.Usuarios.ToListAsync());
         Assert.Equal("admin@imobiliaria.local", admin.Email);
         Assert.Equal("Administrador", admin.Nome);
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_lowercases_the_admin_email()
+    {
+        using (var services = BuildServices("bootstrap-pass-123", "Ops@Imobiliaria.Local"))
+            await DbInitializer.InitializeAsync(services, Environment("Production"));
+
+        using var db = NewContext();
+        var admin = Assert.Single(await db.Usuarios.ToListAsync());
+        Assert.Equal("ops@imobiliaria.local", admin.Email);
+    }
+
+    [Fact]
+    public async Task Production_bootstrap_rejects_an_invalid_admin_email()
+    {
+        using var services = BuildServices("bootstrap-pass-123", "not-an-email");
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DbInitializer.InitializeAsync(services, Environment("Production")));
+        Assert.Contains("Bootstrap__AdminEmail", ex.Message);
+    }
+
+    [Fact]
+    public async Task Production_fails_fast_instead_of_creating_a_missing_database()
+    {
+        var missing = "imobi_prod_missing_" + Guid.NewGuid().ToString("N")[..12];
+        var cs = new NpgsqlConnectionStringBuilder(ApiFixture.BaseConnectionString) { Database = missing }.ConnectionString;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Database"] = cs }).Build());
+        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs));
+        using var provider = services.BuildServiceProvider();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => DbInitializer.InitializeAsync(provider, Environment("Production")));
+        Assert.Contains(missing, ex.Message);
+        Assert.False(await DatabaseExistsAsync(missing));
     }
 }

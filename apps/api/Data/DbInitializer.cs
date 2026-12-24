@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Pdf;
@@ -35,6 +36,12 @@ public static class DbInitializer
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        // MigrateAsync also creates a missing database, so non-demo environments must verify it exists first.
+        if (!demo && !await db.Database.CanConnectAsync())
+            throw new InvalidOperationException(
+                $"Banco \"{new NpgsqlConnectionStringBuilder(cs).Database}\" inexistente ou inacessível. " +
+                "Crie o banco antes de iniciar fora de Development/Testing (CREATE DATABASE não é executado aqui).");
+
         await db.Database.MigrateAsync();
         if (demo)
             await SeedAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), configuration);
@@ -61,11 +68,21 @@ public static class DbInitializer
         db.Usuarios.Add(new Usuario
         {
             Nome = TextoOu(configuration, "Bootstrap:AdminNome", "Administrador"),
-            Email = TextoOu(configuration, "Bootstrap:AdminEmail", "admin@imobiliaria.local"),
+            Email = EmailOu(configuration, "Bootstrap:AdminEmail", "admin@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senha),
             Role = UsuarioRole.Admin
         });
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            // Concurrent boot on an empty table: the other instance won the unique Email index.
+            if (!await db.Usuarios.AsNoTracking().AnyAsync()) throw;
+            logger.LogWarning(ex, "Admin inicial já criado por outra instância; bootstrap ignorado.");
+            return;
+        }
         logger.LogWarning("Admin inicial criado via Bootstrap__*; remova Bootstrap__AdminPassword do ambiente.");
     }
 
@@ -96,6 +113,22 @@ public static class DbInitializer
         return string.IsNullOrWhiteSpace(valor) ? padrao : valor.Trim();
     }
 
+    /// <summary>
+    /// E-mail do ambiente validado e em minúsculas: o login compara com o e-mail normalizado.
+    /// </summary>
+    private static string EmailOu(IConfiguration configuration, string chave, string padrao)
+    {
+        try
+        {
+            return UsuarioService.ValidarEmail(TextoOu(configuration, chave, padrao));
+        }
+        catch (ValidationException)
+        {
+            throw new InvalidOperationException(
+                $"{chave.Replace(":", "__")} inválido: defina um e-mail válido ou remova a variável.");
+        }
+    }
+
     /// <summary>Senha inicial do seed: obrigatória apenas em banco vazio, sempre vinda do ambiente.</summary>
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
@@ -121,19 +154,19 @@ public static class DbInitializer
         var admin = new Usuario
         {
             Nome = "Administrador",
-            Email = TextoOu(configuration, "Seed:AdminEmail", "admin@imobiliaria.local"),
+            Email = EmailOu(configuration, "Seed:AdminEmail", "admin@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaAdmin), Role = UsuarioRole.Admin
         };
         var corretora = new Usuario
         {
             Nome = "Ana Corretora",
-            Email = TextoOu(configuration, "Seed:CorretorEmail", "corretora@imobiliaria.local"),
+            Email = EmailOu(configuration, "Seed:CorretorEmail", "corretora@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaCorretora), Role = UsuarioRole.Corretor
         };
         var financeiro = new Usuario
         {
             Nome = "Carlos Financeiro",
-            Email = TextoOu(configuration, "Seed:FinanceiroEmail", "financeiro@imobiliaria.local"),
+            Email = EmailOu(configuration, "Seed:FinanceiroEmail", "financeiro@imobiliaria.local"),
             SenhaHash = BCrypt.Net.BCrypt.HashPassword(senhaFinanceiro), Role = UsuarioRole.Financeiro
         };
         db.Usuarios.AddRange(admin, corretora, financeiro);
