@@ -1,51 +1,91 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Net.Mail;
-using System.Text;
 using ImobiManager.Api.Auth;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace ImobiManager.Api.Services;
 
-public class AuthService(AppDbContext db, IJwtTokenService jwt, IMemoryCache cache)
+public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle throttle)
 {
-    private const int MaxFailedAttempts = 5;
-    private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
     private static readonly string DummyPasswordHash = BCrypt.Net.BCrypt.HashPassword("invalid-password-placeholder");
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
-        var cacheKey = $"login:fail:{email}";
-        if (cache.Get<int>(cacheKey) >= MaxFailedAttempts)
+        if (throttle.IsLocked(email, DateTimeOffset.UtcNow))
             throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
 
         var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
         var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
         if (usuario is null || !passwordValid || !usuario.Ativo)
         {
-            var attempts = cache.Get<int>(cacheKey) + 1;
-            cache.Set(cacheKey, attempts, new MemoryCacheEntryOptions
-            {
-                Size = 1,
-                AbsoluteExpirationRelativeToNow = LockoutWindow
-            });
-            if (attempts >= MaxFailedAttempts)
+            var attempts = throttle.RegisterFailure(email, DateTimeOffset.UtcNow);
+            if (attempts >= LoginThrottle.MaxFailedAttempts)
                 throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
             throw new UnauthorizedException("E-mail ou senha inválidos.");
         }
 
-        cache.Remove(cacheKey);
+        throttle.Reset(email);
         var token = jwt.GerarToken(usuario);
         return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
     }
 }
 
-public class UsuarioService(AppDbContext db)
+/// <summary>Process-local, per-account login lockout with atomic failure counting.</summary>
+public sealed class LoginThrottle
+{
+    public const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutWindow = TimeSpan.FromMinutes(15);
+
+    private sealed class State
+    {
+        public int Count;
+        public DateTimeOffset ExpiresAt;
+    }
+
+    private readonly ConcurrentDictionary<string, State> _states = new(StringComparer.Ordinal);
+
+    public bool IsLocked(string key, DateTimeOffset now)
+    {
+        if (!_states.TryGetValue(key, out var state)) return false;
+        lock (state)
+        {
+            if (state.ExpiresAt <= now)
+            {
+                _states.TryRemove(key, out _);
+                return false;
+            }
+            return state.Count >= MaxFailedAttempts;
+        }
+    }
+
+    public int RegisterFailure(string key, DateTimeOffset now)
+    {
+        var state = _states.GetOrAdd(key, _ => new State { ExpiresAt = now + LockoutWindow });
+        lock (state)
+        {
+            if (state.ExpiresAt <= now)
+            {
+                state.Count = 0;
+                state.ExpiresAt = now + LockoutWindow;
+            }
+            return ++state.Count;
+        }
+    }
+
+    public void Reset(string key)
+    {
+        if (_states.TryGetValue(key, out var state))
+            lock (state) _states.TryRemove(key, out _);
+    }
+}
+
+public class UsuarioService(AppDbContext db, LoginThrottle throttle)
 {
     private const int NomeMaxLength = 150;
     private const int EmailMaxLength = 200;
@@ -167,13 +207,14 @@ public class UsuarioService(AppDbContext db)
 
     public async Task TrocarSenhaAsync(int id, TrocarSenhaDto dto)
     {
-        if (!await db.Usuarios.AnyAsync(u => u.Id == id))
-            throw new NotFoundException("Usuário não encontrado.");
+        var email = await db.Usuarios.Where(u => u.Id == id).Select(u => u.Email).FirstOrDefaultAsync()
+            ?? throw new NotFoundException("Usuário não encontrado.");
         ValidarSenha(dto.NovaSenha);
         var senhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
         // One statement: the new hash and the revocation bump become visible together.
         await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
             .SetProperty(u => u.SenhaHash, senhaHash)
             .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
+        throttle.Reset(email.Trim().ToLowerInvariant());
     }
 }

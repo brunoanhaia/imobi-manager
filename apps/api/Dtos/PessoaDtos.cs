@@ -12,7 +12,7 @@ public record CreateUpdatePessoaDto(
     [param: MaxLength(60)] string? Nacionalidade,
     [param: MaxLength(30)] string? EstadoCivil,
     [param: MaxLength(80)] string? Profissao,
-    [param: EmailAddress, MaxLength(200)] string? Email,
+    [param: MaxLength(200)] string? Email,
     [param: MaxLength(30)] string? Telefone,
     [param: MaxLength(200)] string? EnderecoLogradouro,
     [param: MaxLength(20)] string? EnderecoNumero,

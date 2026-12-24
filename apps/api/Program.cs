@@ -1,3 +1,5 @@
+using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -159,15 +161,30 @@ builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p =>
 }));
 
 // ============================================================ proxies reversos
-// Only loopback proxies are trusted by default; configure ForwardedHeadersOptions
-// (KnownProxies/KnownNetworks) before deploying behind a non-loopback proxy.
+// Only loopback proxies are trusted by default; configure
+// ForwardedHeaders__KnownProxies__0, __1, ... for non-loopback proxies.
+var knownProxies = builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in knownProxies)
+        if (IPAddress.TryParse(proxy, out var address))
+            o.KnownProxies.Add(address);
 });
 
 // ============================================================ rate limiting (RF-AUT-04, RNF-SEG-02)
-static string ClientPartition(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "anon";
+static string ClientPartition(HttpContext ctx)
+{
+    if (ctx.User.Identity?.IsAuthenticated == true)
+    {
+        var userId = ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? ctx.User.FindFirst("sub")?.Value
+            ?? ctx.User.Identity.Name
+            ?? "user";
+        return $"user:{userId}";
+    }
+    return $"ip:{ctx.Connection.RemoteIpAddress?.ToString() ?? "anon"}";
+}
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -223,6 +240,7 @@ builder.Services.Configure<PublicaOptions>(builder.Configuration.GetSection("Api
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ApiPublica").Get<PublicaOptions>() ?? new PublicaOptions());
 builder.Services.AddMemoryCache(o => o.SizeLimit = 1000);
+builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<NotificacaoService>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
 builder.Services.AddHttpClient<IndiceService>();
@@ -272,6 +290,7 @@ var app = builder.Build();
 
 // ============================================================ pipeline
 app.UseAppExceptions(); // ProblemDetails consistente (RNF-API-01) — mais externo possível
+app.UseForwardedHeaders();
 
 // RNF-SEG-03: o browser não pode re-interpretar o tipo dos arquivos servidos (fotos, documentos, feeds).
 app.Use(async (ctx, next) =>
@@ -292,22 +311,23 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();    // /scalar/v1 — documentação interativa
 }
 
-app.UseForwardedHeaders();
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["X-Frame-Options"] = "DENY";
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
     if (app.Environment.IsProduction())
-        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        ctx.Response.Headers["Content-Security-Policy"] = ctx.Request.Path.StartsWithSegments("/hangfire")
+            ? "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+            : "default-src 'none'; frame-ancestors 'none'";
     if (ctx.Request.Path.StartsWithSegments("/api") &&
         (ctx.Request.Headers.Authorization.Count > 0 || ctx.Request.Path.StartsWithSegments("/api/auth/login")))
         ctx.Response.Headers.CacheControl = "no-store";
     await next();
 });
 app.UseCors(corsPolicy);
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // Dashboard do Hangfire: apenas Admin (RF-AUT-03)

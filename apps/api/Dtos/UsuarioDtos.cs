@@ -4,7 +4,7 @@ namespace ImobiManager.Api.Dtos;
 
 public record LoginRequest(
     [param: Required, EmailAddress, MaxLength(200)] string Email,
-    [param: Required, MaxLength(72)] string Senha);
+    [param: Required] string Senha);
 
 public record UsuarioLogadoDto(int Id, string Nome, string Email, string Role);
 

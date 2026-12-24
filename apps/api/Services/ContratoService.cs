@@ -85,9 +85,9 @@ public class ContratoService(
         // RF-CONT-01: datas e condições
         if (dto.DataFim <= dto.DataInicio)
             throw new ValidationException("A data final deve ser posterior à data de início.");
-        if (dto.DataFim < dto.DataInicio.AddMonths(1))
+        if (dto.DataFim < AddMonthsClamped(dto.DataInicio, 1))
             throw new ValidationException("O prazo mínimo do contrato é de 1 mês.");
-        if (dto.DataFim > dto.DataInicio.AddMonths(240))
+        if (dto.DataFim > AddMonthsClamped(dto.DataInicio, 240))
             throw new ValidationException("O prazo máximo do contrato é de 240 meses.");
         if (!Enum.IsDefined(dto.Garantia) || !Enum.IsDefined(dto.IndiceReajuste)
             || dto.Partes.Any(p => !Enum.IsDefined(p.Papel)))
@@ -255,7 +255,7 @@ public class ContratoService(
             throw new ConflictException("Apenas contratos ativos podem ser renovados.");
         if (dto.NovaDataFim <= contrato.DataFim)
             throw new ValidationException("A nova data final deve ser posterior à vigência atual.");
-        if (dto.NovaDataFim > contrato.DataInicio.AddMonths(240))
+        if (dto.NovaDataFim > AddMonthsClamped(contrato.DataInicio, 240))
             throw new ValidationException("O prazo máximo do contrato é de 240 meses.");
 
         var limiteAtual = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
@@ -550,6 +550,18 @@ public class ContratoService(
             Secao("DISPOSIÇÕES ESPECIAIS", dto.ClausulasExtras.Trim());
 
         return sb.ToString().TrimEnd();
+    }
+
+    private static DateOnly AddMonthsClamped(DateOnly date, int months)
+    {
+        try
+        {
+            return date.AddMonths(months);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return DateOnly.MaxValue;
+        }
     }
 
     private static ContratoDto ToDto(Contrato c)

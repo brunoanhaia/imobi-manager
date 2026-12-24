@@ -39,7 +39,7 @@ public record LeadDto(
 /// <summary>Lead criado pela API pública (site) — origem fixada em "Site".</summary>
 public record CreateLeadPublicoDto(
     [param: Required, MaxLength(150)] string Nome,
-    [param: EmailAddress, MaxLength(200)] string? Email,
+    [param: MaxLength(200)] string? Email,
     [param: MaxLength(30)] string? Telefone,
     [param: MaxLength(4000)] string? Mensagem,
     int? ImovelId);
@@ -47,7 +47,7 @@ public record CreateLeadPublicoDto(
 /// <summary>Lead registrado manualmente pela equipe (ex.: contato vindo por WhatsApp ou portal).</summary>
 public record CreateLeadManualDto(
     [param: Required, MaxLength(150)] string Nome,
-    [param: EmailAddress, MaxLength(200)] string? Email,
+    [param: MaxLength(200)] string? Email,
     [param: MaxLength(30)] string? Telefone,
     [param: MaxLength(4000)] string? Mensagem,
     int? ImovelId,
