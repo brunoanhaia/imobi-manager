@@ -84,6 +84,15 @@ public class ApiFixture : WebApplicationFactory<Program>
         return token;
     }
 
+    /// <summary>
+    /// Drops the cached admin token after a change that revokes it (#16): deactivating the seed admin
+    /// bumps its TokenVersion, so the next <see cref="ClienteAdminAsync"/> signs in again.
+    /// </summary>
+    public void InvalidateAdminToken()
+    {
+        lock (_lock) _tokenAdmin = null;
+    }
+
     public async Task<HttpClient> ClienteAutenticadoAsync(string email, string senha)
     {
         var client = CreateClient();
