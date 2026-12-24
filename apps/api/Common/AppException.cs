@@ -14,3 +14,5 @@ public class ValidationException(string message, Dictionary<string, object?>? er
 public class NotFoundException(string message) : AppException(404, message);
 
 public class ConflictException(string message) : AppException(409, message);
+
+public class TooManyRequestsException(string message) : AppException(429, message);

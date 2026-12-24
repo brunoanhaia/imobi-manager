@@ -34,7 +34,6 @@ public class PublicaTokenFilter(PublicaOptions opts) : IAuthorizationFilter
 [ApiController]
 [Route("api/publica/v1")]
 [AllowAnonymous]
-[EnableRateLimiting("publica")]
 [ServiceFilter(typeof(PublicaTokenFilter))]
 public class ApiPublicaController(
     PublicaService publica,
@@ -48,6 +47,7 @@ public class ApiPublicaController(
 
     /// <summary>Busca de imóveis para o site (RF-APIPUB-01).</summary>
     [HttpGet("imoveis")]
+    [EnableRateLimiting("publica")]
     public async Task<ActionResult<PagedResult<PublicImovelResumoDto>>> Imoveis(
         [FromQuery] string? search,
         [FromQuery] Domain.TipoImovel? tipo,
@@ -72,6 +72,7 @@ public class ApiPublicaController(
 
     /// <summary>Ficha completa do imóvel publicado. FotoIds são resolvidos pelo site via /fotos/{id}.</summary>
     [HttpGet("imoveis/{id:int}")]
+    [EnableRateLimiting("publica")]
     public async Task<ActionResult<PublicImovelDto>> Imovel(int id)
     {
         var chave = CacheKey($"imovel:{id}");
@@ -84,6 +85,7 @@ public class ApiPublicaController(
 
     /// <summary>Foto pública (usada pelo site e pelos feeds dos portais).</summary>
     [HttpGet("fotos/{fotoId:int}")]
+    [EnableRateLimiting("publica")]
     public async Task<IActionResult> Foto(int fotoId)
     {
         var (stream, contentType, publicavel) = await publica.ObterFotoPublicaAsync(fotoId);
@@ -93,6 +95,7 @@ public class ApiPublicaController(
 
     /// <summary>Feed XML padrão VRSync (RF-PORT-01): zap (Zap+VivaReal) ou olx.</summary>
     [HttpGet("feeds/{portal}")]
+    [EnableRateLimiting("feeds")]
     public async Task<IActionResult> Feed(string portal)
     {
         var xml = await feedService.GerarAsync(portal);
@@ -101,6 +104,7 @@ public class ApiPublicaController(
 
     /// <summary>Formulário de interesse do site → lead com origem rastreável (RF-LEAD-01).</summary>
     [HttpPost("leads")]
+    [EnableRateLimiting("leads")]
     public async Task<ActionResult<LeadDto>> Lead([FromBody] CreateLeadPublicoDto dto)
     {
         if (dto.ImovelId.HasValue && !await publica.ImovelPublicadoAsync(dto.ImovelId.Value))

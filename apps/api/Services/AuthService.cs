@@ -8,16 +8,28 @@ using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Services;
 
-public class AuthService(AppDbContext db, IJwtTokenService jwt, IOptions<JwtOptions> jwtOptions)
+public class AuthService(
+    AppDbContext db,
+    IJwtTokenService jwt,
+    IOptions<JwtOptions> jwtOptions,
+    LoginThrottle throttle)
 {
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
-        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == request.Email.Trim().ToLower());
+        var email = request.Email.Trim().ToLower();
+        if (throttle.IsLockedOut(email))
+            throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente em alguns minutos.");
+
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
         if (usuario is null || !BCrypt.Net.BCrypt.Verify(request.Senha, usuario.SenhaHash))
+        {
+            throttle.RegisterFailure(email);
             throw new ValidationException("E-mail ou senha inválidos.");
+        }
         if (!usuario.Ativo)
             throw new ValidationException("Usuário desativado. Contate o administrador.");
 
+        throttle.Reset(email);
         var token = jwt.GerarToken(usuario);
         return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
     }

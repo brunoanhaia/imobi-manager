@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Services;
 using ImobiManager.Api.Domain;
@@ -50,6 +51,7 @@ public class VistoriasDetalheController(VistoriaService service) : ControllerBas
 
     /// <summary>Laudo de vistoria em PDF.</summary>
     [HttpGet("{id:int}/pdf")]
+    [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Laudo(int id)
     {
         var vistoria = await _service.ObterAsync(id);

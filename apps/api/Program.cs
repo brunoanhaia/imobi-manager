@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
 using Hangfire;
 using Hangfire.PostgreSql;
 using ImobiManager.Api.Auth;
@@ -19,7 +18,7 @@ using ImobiManager.Api.Services;
 using ImobiManager.Api.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -109,32 +108,11 @@ builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p =>
     p.WithOrigins(origens).AllowAnyHeader().AllowAnyMethod()));
 
 // ============================================================ rate limiting (RF-AUT-04, RNF-SEG-02)
-builder.Services.AddRateLimiter(o =>
-{
-    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
-    o.AddPolicy("login", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
-    // API pública (RF-APIPUB-01): crawlers dos portais e o site.
-    o.AddPolicy("publica", ctx =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-            }));
-});
+// Client IP comes from X-Forwarded-For only when sent by a trusted proxy
+// (ForwardedHeaders:KnownProxies / KnownNetworks); otherwise all clients behind a
+// reverse proxy would share the proxy's bucket.
+builder.Services.AddProxyForwardedHeaders(builder.Configuration);
+builder.Services.AddApiRateLimiting();
 
 // ============================================================ uploads (RNF-SEG-03)
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 64L * 1024 * 1024);
@@ -169,6 +147,7 @@ builder.Services.AddScoped<FeedService>();
 builder.Services.AddScoped<PublicaService>();
 builder.Services.AddScoped<LeadService>();
 builder.Services.AddScoped<PublicaTokenFilter>();
+builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UsuarioService>();
 builder.Services.AddScoped<PessoaService>();
@@ -203,6 +182,7 @@ var app = builder.Build();
 
 // ============================================================ pipeline
 app.UseAppExceptions(); // ProblemDetails consistente (RNF-API-01) — mais externo possível
+app.UseForwardedHeaders(); // before rate limiting: client IP from trusted proxies only
 
 if (app.Environment.IsDevelopment())
 {
