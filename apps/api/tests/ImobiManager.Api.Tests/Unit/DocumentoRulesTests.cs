@@ -91,4 +91,47 @@ public class DocumentoRulesTests
             DocumentoRules.TiposExigidos(PapelPessoa.Locatario),
             DocumentoRules.TiposExigidos(PapelPessoa.Fiador));
     }
+
+    [Theory]
+    [InlineData(PapelPessoa.Locatario | PapelPessoa.Fiador)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Locatario)]
+    [InlineData(PapelPessoa.Locatario | PapelPessoa.Corretor)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Fiador | PapelPessoa.Corretor)]
+    public void PapeisCombinadosComLocatarioOuFiador_ExigemDocumentos(PapelPessoa papel)
+    {
+        var pendencias = DocumentoRules.Pendencias(papel, new List<Documento>(), Hoje);
+
+        Assert.Equal(5, pendencias.Count);
+        Assert.Contains(DocumentoTipo.RG, pendencias);
+        Assert.Contains(DocumentoTipo.CNH, pendencias);
+        Assert.Contains(DocumentoTipo.CPF, pendencias);
+        Assert.Contains(DocumentoTipo.ComprovanteResidencia, pendencias);
+        Assert.Contains(DocumentoTipo.ComprovanteRenda, pendencias);
+    }
+
+    [Theory]
+    [InlineData(PapelPessoa.Nenhum)]
+    [InlineData(PapelPessoa.Proprietario | PapelPessoa.Corretor)]
+    public void PapeisCombinadosSemLocatarioNemFiador_NaoExigemDocumentos(PapelPessoa papel)
+    {
+        Assert.Empty(DocumentoRules.TiposExigidos(papel));
+        Assert.Empty(DocumentoRules.Pendencias(papel, new List<Documento>(), Hoje));
+    }
+
+    [Fact]
+    public void PapelCombinado_DocumentosAprovados_ZeramPendencias()
+    {
+        var docs = new List<Documento>
+        {
+            Doc(DocumentoTipo.CNH),
+            Doc(DocumentoTipo.CPF),
+            Doc(DocumentoTipo.ComprovanteResidencia),
+            Doc(DocumentoTipo.ComprovanteRenda),
+        };
+
+        var pendencias = DocumentoRules.Pendencias(
+            PapelPessoa.Proprietario | PapelPessoa.Locatario | PapelPessoa.Fiador, docs, Hoje);
+
+        Assert.Empty(pendencias);
+    }
 }
