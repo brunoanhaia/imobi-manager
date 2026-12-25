@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.2](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.1...imobi-manager-v0.2.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **api:** address review findings on indices and term math ([87a4347](https://github.com/brunoanhaia/imobi-manager/commit/87a43479f811556371cfa451e4cb08707d41d794))
+* **api:** contract lifecycle, billing and dashboard aggregation ([#23](https://github.com/brunoanhaia/imobi-manager/issues/23), [#24](https://github.com/brunoanhaia/imobi-manager/issues/24), [#38](https://github.com/brunoanhaia/imobi-manager/issues/38)) ([#94](https://github.com/brunoanhaia/imobi-manager/issues/94)) ([a41afe2](https://github.com/brunoanhaia/imobi-manager/commit/a41afe24861819e05345975f45f0c84ad8273e3d))
+* **api:** correct money math and contract formatting ([cd99a94](https://github.com/brunoanhaia/imobi-manager/commit/cd99a94ae2bf30da2ddbf1d51d4ec75fb56b2f89))
+* **api:** restore zero mora contract and atomic in-flight cleanup ([962052b](https://github.com/brunoanhaia/imobi-manager/commit/962052b8526d81cc4747e6805bf1b103debe401c))
+* share IPCA fetch failures and align term labels ([27eacf4](https://github.com/brunoanhaia/imobi-manager/commit/27eacf49b11d0458ae43596a0bcc31d67bf73b5e))
+* singularize one-month term and cover redirect rejection ([25bc3b7](https://github.com/brunoanhaia/imobi-manager/commit/25bc3b7f0af69b07bebbec99e3672f65af6ee3b5))
+
 ## [0.2.1](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.0...imobi-manager-v0.2.1) (2026-12-25)
 
 
