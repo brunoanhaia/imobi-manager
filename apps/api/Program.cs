@@ -246,7 +246,8 @@ builder.Services.AddMemoryCache(o => o.SizeLimit = 1000);
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddScoped<NotificacaoService>();
 builder.Services.Configure<IndiceOptions>(builder.Configuration.GetSection("Indices"));
-builder.Services.AddHttpClient<IndiceService>();
+builder.Services.AddHttpClient<IndiceService>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.Configure<BoletoOptions>(builder.Configuration.GetSection("Boletos"));
 builder.Services.AddScoped<CobrancaService>();
 builder.Services.Configure<OcrOptions>(builder.Configuration.GetSection("Ocr"));

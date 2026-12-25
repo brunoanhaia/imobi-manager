@@ -40,61 +40,64 @@ public class IndiceService(
     private const int MaxResponseBytes = 1_000_000;
     private static readonly string IbgeHost = new Uri(IndiceOptions.DefaultIbgeUrl).Host;
     private static readonly TimeSpan Cache = TimeSpan.FromHours(6);
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+    private static readonly ConcurrentDictionary<string, Lazy<Task<IndiceDto>>> InFlight = new();
 
     public async Task<IndiceDto> ObterIpcaAcumuladoAsync()
     {
         if (cache.TryGetValue(CacheKey, out IndiceDto? cached) && cached is not null)
             return cached;
 
-        var gate = Locks.GetOrAdd(CacheKey, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
+        var task = InFlight.GetOrAdd(CacheKey, _ =>
+            new Lazy<Task<IndiceDto>>(RefreshAsync, LazyThreadSafetyMode.ExecutionAndPublication));
         try
         {
-            if (cache.TryGetValue(CacheKey, out cached) && cached is not null)
-                return cached;
-
-            var uri = ValidarUrl(opts.Value.IbgeUrl);
-            List<(DateOnly Referencia, decimal Variacao)> variacoes;
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var json = await ObterJsonLimitadoAsync(uri, cts.Token);
-                variacoes = ParsearIbgeV3(json);
-            }
-            catch (AppException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Falha ao obter o IPCA no IBGE ({Uri}).", uri);
-                throw new AppException(503,
-                    "Índice IPCA indisponível agora — informe o percentual manualmente e tente mais tarde.");
-            }
-
-            if (variacoes.Count < 12)
-                throw new AppException(503,
-                    "Índice IPCA com histórico insuficiente — informe o percentual manualmente.");
-
-            var acumulado = Acumular(variacoes.Take(12).Select(v => v.Variacao));
-            var ultima = variacoes[0].Referencia;
-
-            var dto = new IndiceDto(
-                acumulado,
-                $"IPCA acumulado 12 meses até {Formato.NomeMes(ultima.Month)}/{ultima.Year:0000}",
-                "IBGE — API v3 de agregados (tabela 1737, série 433)");
-            cache.Set(CacheKey, dto, new MemoryCacheEntryOptions
-            {
-                Size = 1,
-                AbsoluteExpirationRelativeToNow = Cache,
-            });
-            return dto;
+            return await task.Value;
         }
         finally
         {
-            gate.Release();
+            if (InFlight.TryGetValue(CacheKey, out var current) && ReferenceEquals(current, task))
+                InFlight.TryRemove(CacheKey, out _);
         }
+    }
+
+    private async Task<IndiceDto> RefreshAsync()
+    {
+        var uri = ValidarUrl(opts.Value.IbgeUrl);
+        List<(DateOnly Referencia, decimal Variacao)> variacoes;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var json = await ObterJsonLimitadoAsync(uri, cts.Token);
+            variacoes = ParsearIbgeV3(json);
+        }
+        catch (AppException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Falha ao obter o IPCA no IBGE ({Uri}).", uri);
+            throw new AppException(503,
+                "Índice IPCA indisponível agora — informe o percentual manualmente e tente mais tarde.");
+        }
+
+        if (variacoes.Count < 12)
+            throw new AppException(503,
+                "Índice IPCA com histórico insuficiente — informe o percentual manualmente.");
+
+        var acumulado = Acumular(variacoes.Take(12).Select(v => v.Variacao));
+        var ultima = variacoes[0].Referencia;
+
+        var dto = new IndiceDto(
+            acumulado,
+            $"IPCA acumulado 12 meses até {Formato.NomeMes(ultima.Month)}/{ultima.Year:0000}",
+            "IBGE — API v3 de agregados (tabela 1737, série 433)");
+        cache.Set(CacheKey, dto, new MemoryCacheEntryOptions
+        {
+            Size = 1,
+            AbsoluteExpirationRelativeToNow = Cache,
+        });
+        return dto;
     }
 
     private Uri ValidarUrl(string? url)

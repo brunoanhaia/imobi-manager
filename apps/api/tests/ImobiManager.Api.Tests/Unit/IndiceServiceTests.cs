@@ -117,7 +117,7 @@ public class IndiceServiceTests
     [Fact]
     public async Task ObterIpcaAcumulado_RejeitaRespostaAcimaDoLimite()
     {
-        var oversized = new string(' ', 1_000_001);
+        var oversized = SampleJson() + new string(' ', 1_000_001);
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(oversized, Encoding.UTF8, "application/json"),
@@ -133,7 +133,7 @@ public class IndiceServiceTests
     [Fact]
     public async Task ObterIpcaAcumulado_RejeitaRespostaAcimaDoLimiteSemContentLength()
     {
-        var oversized = new string(' ', 1_000_001);
+        var oversized = SampleJson() + new string(' ', 1_000_001);
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new ChunkedContent(oversized),
@@ -165,6 +165,41 @@ public class IndiceServiceTests
         Assert.Equal(1, handler.Calls);
         Assert.Equal(6.17m, results[0].Percentual);
         Assert.Equal(results[0].Percentual, results[1].Percentual);
+    }
+
+    [Fact]
+    public async Task ObterIpcaAcumulado_CompartilhaFalhaEntreChamadasConcorrentes()
+    {
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fail = true;
+        var handler = new StubHandler(async _ =>
+        {
+            if (fail)
+            {
+                await release.Task;
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }
+            return JsonResponse(SampleJson());
+        });
+        var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 });
+        var first = CreateService(handler, cache);
+        var second = CreateService(handler, cache);
+
+        var firstCall = first.ObterIpcaAcumuladoAsync();
+        var secondCall = second.ObterIpcaAcumuladoAsync();
+        Assert.Equal(1, handler.Calls);
+        release.SetResult(true);
+
+        var firstError = await Assert.ThrowsAsync<AppException>(() => firstCall);
+        var secondError = await Assert.ThrowsAsync<AppException>(() => secondCall);
+        Assert.Equal(503, firstError.StatusCode);
+        Assert.Equal(503, secondError.StatusCode);
+        Assert.Equal(1, handler.Calls);
+
+        fail = false;
+        var result = await first.ObterIpcaAcumuladoAsync();
+        Assert.Equal(6.17m, result.Percentual);
+        Assert.Equal(2, handler.Calls);
     }
 
     private static IndiceService CreateService(
