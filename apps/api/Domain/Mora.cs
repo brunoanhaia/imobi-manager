@@ -27,8 +27,7 @@ public static class Mora
     public static (int Dias, decimal Multa, decimal Juros) Calcular(DateOnly vencimento, decimal valorDevido, DateOnly hoje)
     {
         var dias = DiasAtraso(vencimento, hoje);
-        if (dias <= 0) return (0, 0m, 0m);
-        if (valorDevido <= 0) return (dias, 0m, 0m);
+        if (dias <= 0 || valorDevido <= 0) return (0, 0m, 0m);
         return (dias, Multa(valorDevido), Juros(valorDevido, dias));
     }
 }

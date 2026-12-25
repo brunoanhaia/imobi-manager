@@ -202,6 +202,27 @@ public class IndiceServiceTests
         Assert.Equal(2, handler.Calls);
     }
 
+    [Fact]
+    public void Untrack_OldWaiterDoesNotRemoveNewRetryTask()
+    {
+        var stale = new Lazy<Task<IndiceDto>>(() =>
+            Task.FromResult(new IndiceDto(1m, "stale", "test")));
+        var retry = new Lazy<Task<IndiceDto>>(() =>
+            Task.FromResult(new IndiceDto(2m, "retry", "test")));
+        IndiceService.InFlight[IndiceService.CacheKey] = retry;
+        try
+        {
+            Assert.False(IndiceService.Untrack(stale));
+            Assert.Same(retry, IndiceService.InFlight[IndiceService.CacheKey]);
+            Assert.True(IndiceService.Untrack(retry));
+            Assert.False(IndiceService.InFlight.ContainsKey(IndiceService.CacheKey));
+        }
+        finally
+        {
+            IndiceService.InFlight.TryRemove(IndiceService.CacheKey, out _);
+        }
+    }
+
     private static IndiceService CreateService(
         HttpMessageHandler handler,
         IMemoryCache? cache = null,

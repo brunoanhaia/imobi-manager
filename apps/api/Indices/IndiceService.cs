@@ -36,11 +36,11 @@ public class IndiceService(
     IOptionsSnapshot<IndiceOptions> opts,
     ILogger<IndiceService> logger)
 {
-    private const string CacheKey = "indice:ipca12m";
+    internal const string CacheKey = "indice:ipca12m";
     private const int MaxResponseBytes = 1_000_000;
     private static readonly string IbgeHost = new Uri(IndiceOptions.DefaultIbgeUrl).Host;
     private static readonly TimeSpan Cache = TimeSpan.FromHours(6);
-    private static readonly ConcurrentDictionary<string, Lazy<Task<IndiceDto>>> InFlight = new();
+    internal static readonly ConcurrentDictionary<string, Lazy<Task<IndiceDto>>> InFlight = new();
 
     public async Task<IndiceDto> ObterIpcaAcumuladoAsync()
     {
@@ -55,10 +55,14 @@ public class IndiceService(
         }
         finally
         {
-            if (InFlight.TryGetValue(CacheKey, out var current) && ReferenceEquals(current, task))
-                InFlight.TryRemove(CacheKey, out _);
+            Untrack(task);
         }
     }
+
+    /// <summary>Removes the entry only when it is still the given in-flight task.</summary>
+    internal static bool Untrack(Lazy<Task<IndiceDto>> task) =>
+        ((ICollection<KeyValuePair<string, Lazy<Task<IndiceDto>>>>)InFlight)
+            .Remove(new(CacheKey, task));
 
     private async Task<IndiceDto> RefreshAsync()
     {

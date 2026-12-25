@@ -71,6 +71,8 @@ public class MoraTests
     [InlineData(-100)]
     public void Calcular_ValorDevidoNaoPositivo_ZeraEncargos(decimal valor)
     {
-        Assert.Equal((15, 0m, 0m), Mora.Calcular(Vencimento, valor, Vencimento.AddDays(15)));
+        var hoje = Vencimento.AddDays(15);
+        Assert.Equal((0, 0m, 0m), Mora.Calcular(Vencimento, valor, hoje));
+        Assert.Equal(15, Mora.DiasAtraso(Vencimento, hoje));
     }
 }
