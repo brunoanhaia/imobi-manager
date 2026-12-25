@@ -236,13 +236,7 @@ public class ContratoService(
         }
 
         if (canceladasIds.Count > 0)
-        {
-            var cobrancas = await db.Cobrancas
-                .Where(c => canceladasIds.Contains(c.MensalidadeId) && c.Status == CobrancaStatus.Emitida)
-                .ToListAsync();
-            foreach (var c in cobrancas)
-                c.Status = CobrancaStatus.Cancelada;
-        }
+            await CancelarCobrancasEmitidasAsync(canceladasIds);
 
         contrato.Status = rescisao ? ContratoStatus.Rescindido : ContratoStatus.Encerrado;
         contrato.EncerradoEm = DateTime.UtcNow;
@@ -278,6 +272,7 @@ public class ContratoService(
         var inicioRenovacao = dataFimAnterior.AddDays(1);
         var seq = contrato.Mensalidades.Count == 0 ? 0 : contrato.Mensalidades.Max(m => m.Sequencia);
         var ultimaCompetencia = new DateOnly(dto.NovaDataFim.Year, dto.NovaDataFim.Month, 1);
+        var existentesIds = new List<int>();
 
         for (var comp = new DateOnly(inicioRenovacao.Year, inicioRenovacao.Month, 1);
              comp <= ultimaCompetencia; comp = comp.AddMonths(1))
@@ -303,6 +298,7 @@ public class ContratoService(
                 existente.ValorAluguel += aluguel;
                 existente.ValorCondominio += condominio;
                 existente.ValorIptu += iptu;
+                existentesIds.Add(existente.Id);
                 continue;
             }
 
@@ -322,6 +318,8 @@ public class ContratoService(
                 Status = MensalidadeStatus.Pendente
             });
         }
+
+        await CancelarCobrancasEmitidasAsync(existentesIds);
 
         if (novoValor != valorAnterior)
         {
@@ -391,13 +389,7 @@ public class ContratoService(
         }
 
         if (atualizadasIds.Count > 0)
-        {
-            var cobrancas = await db.Cobrancas
-                .Where(c => atualizadasIds.Contains(c.MensalidadeId) && c.Status == CobrancaStatus.Emitida)
-                .ToListAsync();
-            foreach (var c in cobrancas)
-                c.Status = CobrancaStatus.Cancelada;
-        }
+            await CancelarCobrancasEmitidasAsync(atualizadasIds);
 
         db.Reajustes.Add(new Reajuste
         {
@@ -412,6 +404,16 @@ public class ContratoService(
 
         await db.SaveChangesAsync();
         return new ReajusteResultadoDto(anterior, novoValor, atualizadas);
+    }
+
+    private async Task CancelarCobrancasEmitidasAsync(List<int> mensalidadeIds)
+    {
+        if (mensalidadeIds.Count == 0) return;
+        var cobrancas = await db.Cobrancas
+            .Where(c => mensalidadeIds.Contains(c.MensalidadeId) && c.Status == CobrancaStatus.Emitida)
+            .ToListAsync();
+        foreach (var c in cobrancas)
+            c.Status = CobrancaStatus.Cancelada;
     }
 
     /// <summary>RF-CONT-05: PDF do contrato (QuestPDF).</summary>

@@ -86,7 +86,7 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
 
         var mensalidades = await db.Mensalidades.AsNoTracking()
             .Where(m => m.Contrato!.Imovel!.ProprietarioId == proprietarioId
-                && (m.Competencia == competencia
+                && ((m.Competencia == competencia && m.Status != MensalidadeStatus.Pago)
                     || (m.Status == MensalidadeStatus.Pago && m.DataPagamento != null
                         && m.DataPagamento >= competencia && m.DataPagamento < competencia.AddMonths(1))))
             .OrderBy(m => m.Contrato!.ImovelId).ThenBy(m => m.ContratoId).ThenBy(m => m.Sequencia)
@@ -114,9 +114,9 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
                 g.Key.ContratoNumero,
                 g.Key.Taxa,
                 g.Where(m => m.Status == MensalidadeStatus.Pago)
-                    .Select(m => Linha(m, hoje, comMora: false, anterior: m.Competencia != competencia)).ToList(),
+                    .Select(m => Linha(m, hoje, comMora: false, competencia)).ToList(),
                 g.Where(m => m.Status is MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado)
-                    .Select(m => Linha(m, hoje, comMora: true, anterior: false)).ToList()))
+                    .Select(m => Linha(m, hoje, comMora: true, competencia)).ToList()))
             .ToList();
 
         var recebidas = mensalidades.Where(m => m.Status == MensalidadeStatus.Pago).ToList();
@@ -155,7 +155,7 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
     private static ParcelComposition Compose(PrestacaoMensalidade m) =>
         FinancialCalculator.Calculate(m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, m.Taxa);
 
-    private static PrestacaoLinha Linha(PrestacaoMensalidade m, DateOnly hoje, bool comMora, bool anterior)
+    private static PrestacaoLinha Linha(PrestacaoMensalidade m, DateOnly hoje, bool comMora, DateOnly competencia)
     {
         var composition = Compose(m);
         decimal? multa = null, juros = null;
@@ -165,8 +165,10 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
             multa = multaM;
             juros = jurosM;
         }
+        var sufixo = m.Competencia < competencia ? " (competência anterior)"
+            : m.Competencia > competencia ? " (competência futura)" : "";
         return new PrestacaoLinha(
-            $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}" + (anterior ? " (competência anterior)" : ""),
+            $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}" + sufixo,
             m.Vencimento.ToString("dd/MM/yyyy"),
             composition.Rent,
             composition.CondominiumFee,

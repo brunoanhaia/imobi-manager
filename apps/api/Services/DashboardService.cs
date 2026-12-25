@@ -30,16 +30,30 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
         var aVencerQuery = db.Mensalidades.AsNoTracking()
             .Where(m => m.Status == MensalidadeStatus.Pendente &&
                 m.Vencimento >= hoje && m.Vencimento <= limiteVencimento);
-        var aVencerCount = await aVencerQuery.CountAsync();
-        var aVencerTotal = await aVencerQuery
-            .SumAsync(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m;
+        var aVencer = await aVencerQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                Total = g.Sum(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m
+            })
+            .FirstOrDefaultAsync();
+        var aVencerCount = aVencer?.Count ?? 0;
+        var aVencerTotal = aVencer?.Total ?? 0m;
 
         var vencidasQuery = db.Mensalidades.AsNoTracking()
             .Where(m => (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado) &&
                 m.Vencimento < hoje);
-        var vencidasCount = await vencidasQuery.CountAsync();
-        var vencidasTotal = await vencidasQuery
-            .SumAsync(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m;
+        var vencidas = await vencidasQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                Total = g.Sum(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m
+            })
+            .FirstOrDefaultAsync();
+        var vencidasCount = vencidas?.Count ?? 0;
+        var vencidasTotal = vencidas?.Total ?? 0m;
 
         // Both indicators use cash basis (payment month), bounded by [start, next month).
         var fimMesExcl = compAtual.AddMonths(1);
