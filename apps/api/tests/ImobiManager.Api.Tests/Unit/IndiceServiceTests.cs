@@ -4,6 +4,7 @@ using System.Text;
 using ImobiManager.Api.Common;
 using ImobiManager.Api.Indices;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -81,7 +82,7 @@ public class IndiceServiceTests
     }
 
     [Theory]
-    [InlineData("http://servicodados.ibge.org.br/api/v3/agregados/1737")]
+    [InlineData("http://servicodados.ibge.gov.br/api/v3/agregados/1737")]
     [InlineData("https://evil.example/api/v3/agregados/1737")]
     [InlineData("not-a-url")]
     public async Task ObterIpcaAcumulado_RejeitaUrlInseguraOuForaDoIbge(string url)
@@ -96,12 +97,46 @@ public class IndiceServiceTests
     }
 
     [Fact]
+    public async Task ObterIpcaAcumulado_UsaUrlPadraoDoIbge()
+    {
+        Uri? requested = null;
+        var handler = new StubHandler(request =>
+        {
+            requested = request.RequestUri;
+            return Task.FromResult(JsonResponse(SampleJson()));
+        });
+        var service = CreateService(handler);
+
+        var result = await service.ObterIpcaAcumuladoAsync();
+
+        Assert.Equal(6.17m, result.Percentual);
+        Assert.Equal("https", requested?.Scheme);
+        Assert.Equal("servicodados.ibge.gov.br", requested?.Host);
+    }
+
+    [Fact]
     public async Task ObterIpcaAcumulado_RejeitaRespostaAcimaDoLimite()
     {
         var oversized = new string(' ', 1_000_001);
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(oversized, Encoding.UTF8, "application/json"),
+        }));
+        var service = CreateService(handler);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.ObterIpcaAcumuladoAsync());
+
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task ObterIpcaAcumulado_RejeitaRespostaAcimaDoLimiteSemContentLength()
+    {
+        var oversized = new string(' ', 1_000_001);
+        var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ChunkedContent(oversized),
         }));
         var service = CreateService(handler);
 
@@ -135,13 +170,15 @@ public class IndiceServiceTests
     private static IndiceService CreateService(
         HttpMessageHandler handler,
         IMemoryCache? cache = null,
-        string url = "https://servicodados.ibge.org.br/api/v3/agregados/1737/periodos/-12")
+        string? url = null)
     {
-        var options = new StaticOptionsSnapshot<IndiceOptions>(new IndiceOptions { IbgeUrl = url });
+        var options = new IndiceOptions();
+        if (url is not null) options.IbgeUrl = url;
         return new IndiceService(
             new HttpClient(handler),
             cache ?? new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 }),
-            options);
+            new StaticOptionsSnapshot<IndiceOptions>(options),
+            NullLogger<IndiceService>.Instance);
     }
 
     private static string SampleJson(decimal variacao = 0.5m)
@@ -172,6 +209,21 @@ public class IndiceServiceTests
             Interlocked.Increment(ref Calls);
             await Task.Yield();
             return await respond(request);
+        }
+    }
+
+    private sealed class ChunkedContent(string text) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            return stream.WriteAsync(bytes, 0, bytes.Length);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
         }
     }
 

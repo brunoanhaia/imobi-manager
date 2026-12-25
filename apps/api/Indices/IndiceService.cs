@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ImobiManager.Api.Common;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Indices;
@@ -15,8 +16,10 @@ public class IndiceOptions
     /// API v3 de agregados do IBGE: tabela 1737 (IPCA), variável 433 (variação mensal),
     /// últimos 12 períodos, Brasil.
     /// </summary>
-    public string IbgeUrl { get; set; } =
-        "https://servicodados.ibge.org.br/api/v3/agregados/1737/periodos/-12/variaveis/433?localidades=N1[1]";
+    public const string DefaultIbgeUrl =
+        "https://servicodados.ibge.gov.br/api/v3/agregados/1737/periodos/-12/variaveis/433?localidades=N1[1]";
+
+    public string IbgeUrl { get; set; } = DefaultIbgeUrl;
 }
 
 public record IndiceDto(decimal Percentual, string Referencia, string Fonte);
@@ -27,11 +30,15 @@ public record IndiceDto(decimal Percentual, string Referencia, string Fonte);
 /// IGP-M: a FGV não publica API aberta — o percentual é lançado manualmente.
 /// Falha de rede/formato → 503 com instruções (o reajuste manual já existe).
 /// </summary>
-public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot<IndiceOptions> opts)
+public class IndiceService(
+    HttpClient http,
+    IMemoryCache cache,
+    IOptionsSnapshot<IndiceOptions> opts,
+    ILogger<IndiceService> logger)
 {
     private const string CacheKey = "indice:ipca12m";
     private const int MaxResponseBytes = 1_000_000;
-    private const string IbgeHost = "servicodados.ibge.org.br";
+    private static readonly string IbgeHost = new Uri(IndiceOptions.DefaultIbgeUrl).Host;
     private static readonly TimeSpan Cache = TimeSpan.FromHours(6);
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
 
@@ -59,8 +66,9 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                logger.LogWarning(ex, "Falha ao obter o IPCA no IBGE ({Uri}).", uri);
                 throw new AppException(503,
                     "Índice IPCA indisponível agora — informe o percentual manualmente e tente mais tarde.");
             }
@@ -89,13 +97,16 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
         }
     }
 
-    private static Uri ValidarUrl(string? url)
+    private Uri ValidarUrl(string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
             || !uri.Host.Equals(IbgeHost, StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogError("Configured IBGE URL rejected; expected HTTPS on host {Host}.", IbgeHost);
             throw new AppException(503,
                 "Índice IPCA indisponível agora — informe o percentual manualmente e tente mais tarde.");
+        }
         return uri;
     }
 
@@ -116,7 +127,7 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
                 throw new InvalidOperationException("IBGE response exceeds the size limit.");
             buffer.Write(chunk, 0, read);
         }
-        return Encoding.UTF8.GetString(buffer.ToArray());
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     /// <summary>Composição dos 12 meses: Π(1 + v/100) − 1.</summary>
