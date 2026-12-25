@@ -14,11 +14,18 @@ namespace ImobiManager.Api.Data.Migrations
             // upload racing with RealizarAsync cannot slip in after the app-level check.
             migrationBuilder.Sql("""
                 CREATE FUNCTION vistoria_fotos_somente_agendada() RETURNS trigger AS $$
+                DECLARE
+                    status_atual integer;
                 BEGIN
-                    IF EXISTS (
-                        SELECT 1 FROM vistorias
-                        WHERE "Id" = NEW."VistoriaId" AND "Status" = 2
-                    ) THEN
+                    -- Lock the vistoria row so a concurrent RealizarAsync commits first and is
+                    -- observed here before the photo insert commits; otherwise READ COMMITTED
+                    -- could let both transactions pass and leave photos on a realized vistoria.
+                    SELECT "Status" INTO status_atual
+                    FROM vistorias
+                    WHERE "Id" = NEW."VistoriaId"
+                    FOR UPDATE;
+
+                    IF status_atual = 2 THEN
                         RAISE EXCEPTION 'Cannot attach photos to a realized vistoria' USING ERRCODE = 'check_violation';
                     END IF;
                     RETURN NEW;
