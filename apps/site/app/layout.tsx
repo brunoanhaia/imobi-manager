@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getSiteConfig } from '@/lib/site';
 import './globals.css';
 
-export async function generateMetadata(): Promise<Metadata> {
+export function generateMetadata(): Metadata {
   const { siteUrl, empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
   return {
     metadataBase: new URL(siteUrl),

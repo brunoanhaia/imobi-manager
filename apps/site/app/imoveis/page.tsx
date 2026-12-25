@@ -5,7 +5,7 @@ import { getSiteConfig } from '@/lib/site';
 
 const DESCRICAO = 'Busca de imóveis para locação e venda: filtre por tipo, finalidade, faixa de preço e quartos.';
 
-export async function generateMetadata(): Promise<Metadata> {
+export function generateMetadata(): Metadata {
   const { empresa } = getSiteConfig();
   return {
     title: 'Imóveis para alugar e comprar',

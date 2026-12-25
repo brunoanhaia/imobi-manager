@@ -5,7 +5,7 @@ import { getSiteConfig } from '@/lib/site';
 
 export const revalidate = 60;
 
-export async function generateMetadata(): Promise<Metadata> {
+export function generateMetadata(): Metadata {
   const { empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
   return {
     alternates: { canonical: '/' },
