@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
@@ -89,7 +90,7 @@ internal static class VrsyncXml
                 new XElement("Bedrooms", i.Quartos),
                 new XElement("Bathrooms", i.Banheiros),
                 new XElement("ParkingSpaces", i.Vagas),
-                new XElement("BuiltArea", i.AreaUtil?.ToString("0") ?? string.Empty)),
+                new XElement("BuiltArea", i.AreaUtil?.ToString("0", CultureInfo.InvariantCulture) ?? string.Empty)),
             new XElement("Media",
                 new XElement("Photos",
                     fotos.Select(u => new XElement("Photo", new XAttribute("url", u))))),
@@ -140,13 +141,13 @@ internal static class VrsyncXml
         var precos = new XElement("Prices");
         if (i.Finalidade is FinalidadeImovel.Locacao or FinalidadeImovel.Ambas)
         {
-            precos.Add(new XElement("RentalPrice", i.ValorAluguel.ToString("0.00")));
-            precos.Add(new XElement("CondoFee", i.ValorCondominio.ToString("0.00")));
-            precos.Add(new XElement("AnnualTax", (i.ValorIptu * 12).ToString("0.00")));
+            precos.Add(new XElement("RentalPrice", i.ValorAluguel.ToString("0.00", CultureInfo.InvariantCulture)));
+            precos.Add(new XElement("CondoFee", i.ValorCondominio.ToString("0.00", CultureInfo.InvariantCulture)));
+            precos.Add(new XElement("AnnualTax", (i.ValorIptu * 12).ToString("0.00", CultureInfo.InvariantCulture)));
         }
         if (i.Finalidade is FinalidadeImovel.Venda or FinalidadeImovel.Ambas)
         {
-            precos.Add(new XElement("SalePrice", (i.ValorVenda ?? 0m).ToString("0.00")));
+            precos.Add(new XElement("SalePrice", (i.ValorVenda ?? 0m).ToString("0.00", CultureInfo.InvariantCulture)));
         }
         return precos;
     }

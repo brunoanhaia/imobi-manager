@@ -1,4 +1,10 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using ImobiManager.Api.Common;
 using ImobiManager.Api.Indices;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Unit;
@@ -72,5 +78,106 @@ public class IndiceServiceTests
         Assert.Single(variacoes);
         Assert.Equal(new DateOnly(2026, 11, 1), variacoes[0].Referencia);
         Assert.Equal(0.24m, variacoes[0].Variacao);
+    }
+
+    [Theory]
+    [InlineData("http://servicodados.ibge.org.br/api/v3/agregados/1737")]
+    [InlineData("https://evil.example/api/v3/agregados/1737")]
+    [InlineData("not-a-url")]
+    public async Task ObterIpcaAcumulado_RejeitaUrlInseguraOuForaDoIbge(string url)
+    {
+        var handler = new StubHandler(_ => Task.FromResult(JsonResponse(SampleJson())));
+        var service = CreateService(handler, url: url);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.ObterIpcaAcumuladoAsync());
+
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task ObterIpcaAcumulado_RejeitaRespostaAcimaDoLimite()
+    {
+        var oversized = new string(' ', 1_000_001);
+        var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(oversized, Encoding.UTF8, "application/json"),
+        }));
+        var service = CreateService(handler);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.ObterIpcaAcumuladoAsync());
+
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task ObterIpcaAcumulado_ChamadasConcorrentesFazemUmaUnicaRequisicao()
+    {
+        var handler = new StubHandler(async _ =>
+        {
+            await Task.Delay(100);
+            return JsonResponse(SampleJson());
+        });
+        var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 });
+        var first = CreateService(handler, cache);
+        var second = CreateService(handler, cache);
+
+        var results = await Task.WhenAll(
+            first.ObterIpcaAcumuladoAsync(),
+            second.ObterIpcaAcumuladoAsync());
+
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(6.17m, results[0].Percentual);
+        Assert.Equal(results[0].Percentual, results[1].Percentual);
+    }
+
+    private static IndiceService CreateService(
+        HttpMessageHandler handler,
+        IMemoryCache? cache = null,
+        string url = "https://servicodados.ibge.org.br/api/v3/agregados/1737/periodos/-12")
+    {
+        var options = new StaticOptionsSnapshot<IndiceOptions>(new IndiceOptions { IbgeUrl = url });
+        return new IndiceService(
+            new HttpClient(handler),
+            cache ?? new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 }),
+            options);
+    }
+
+    private static string SampleJson(decimal variacao = 0.5m)
+    {
+        var valor = variacao.ToString("0.00", CultureInfo.InvariantCulture);
+        var periodos = Enumerable.Range(0, 12).Select(i =>
+        {
+            var chave = $"2026{12 - i:00}";
+            return $$"""
+                { "periodo": { "id": "{{chave}}" }, "resultados": [ { "serie": { "{{chave}}": "{{valor}}" } } ] }
+                """;
+        });
+        return $$"""
+            [ { "id": "433", "periodos": [ {{string.Join(",\n", periodos)}} ] } ]
+            """;
+    }
+
+    private static HttpResponseMessage JsonResponse(string json)
+        => new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        public int Calls;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            await Task.Yield();
+            return await respond(request);
+        }
+    }
+
+    private sealed class StaticOptionsSnapshot<T>(T value) : IOptionsSnapshot<T> where T : class
+    {
+        public T Value => value;
+        public T Get(string? name) => value;
     }
 }

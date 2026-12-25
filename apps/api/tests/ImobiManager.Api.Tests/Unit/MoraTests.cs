@@ -58,4 +58,19 @@ public class MoraTests
     {
         Assert.Equal(0m, Mora.Juros(3070m, dias));
     }
+
+    [Fact]
+    public void Calcular_SemAtraso_ZeraDiasMultaEJuros()
+    {
+        Assert.Equal((0, 0m, 0m), Mora.Calcular(Vencimento, 3070m, Vencimento));
+        Assert.Equal((0, 0m, 0m), Mora.Calcular(Vencimento, 3070m, Vencimento.AddDays(-1)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-100)]
+    public void Calcular_ValorDevidoNaoPositivo_ZeraEncargos(decimal valor)
+    {
+        Assert.Equal((0, 0m, 0m), Mora.Calcular(Vencimento, valor, Vencimento.AddDays(15)));
+    }
 }

@@ -64,10 +64,43 @@ public class FormatoTests
     }
 
     [Fact]
+    public void Percentual_UsaPadraoBrasileiro()
+    {
+        Assert.Equal("10,00%", Formato.Percentual(10m));
+        Assert.Equal("5,50%", Formato.Percentual(5.5m));
+        Assert.Equal("0,50%", Formato.Percentual(0.50m));
+    }
+
+    [Theory]
+    [InlineData(1, "1 (um) mês")]
+    [InlineData(6, "6 (seis) meses")]
+    [InlineData(12, "12 (doze) meses")]
+    [InlineData(13, "13 (treze) meses")]
+    [InlineData(24, "24 (vinte e quatro) meses")]
+    [InlineData(30, "30 (trinta) meses")]
+    [InlineData(36, "36 (trinta e seis) meses")]
+    [InlineData(60, "60 (sessenta) meses")]
+    public void PrazoExtenso_EscreveTodosOsPrazosPorExtenso(int meses, string esperado)
+    {
+        Assert.Equal(esperado, Formato.PrazoExtenso(meses));
+    }
+
+    [Fact]
     public void NumeroExtenso_AteDoze()
     {
         Assert.Equal("um", Formato.NumeroExtenso(1));
         Assert.Equal("três", Formato.NumeroExtenso(3));
         Assert.Equal("doze", Formato.NumeroExtenso(12));
+    }
+
+    [Fact]
+    public void NumeroExtenso_AlemDeDoze()
+    {
+        Assert.Equal("treze", Formato.NumeroExtenso(13));
+        Assert.Equal("vinte e quatro", Formato.NumeroExtenso(24));
+        Assert.Equal("trinta e seis", Formato.NumeroExtenso(36));
+        Assert.Equal("sessenta", Formato.NumeroExtenso(60));
+        Assert.Equal("cem", Formato.NumeroExtenso(100));
+        Assert.Equal("cento e um", Formato.NumeroExtenso(101));
     }
 }

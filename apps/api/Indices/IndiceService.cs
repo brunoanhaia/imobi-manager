@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using ImobiManager.Api.Common;
 using Microsoft.Extensions.Caching.Memory;
@@ -26,20 +29,30 @@ public record IndiceDto(decimal Percentual, string Referencia, string Fonte);
 /// </summary>
 public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot<IndiceOptions> opts)
 {
+    private const string CacheKey = "indice:ipca12m";
+    private const int MaxResponseBytes = 1_000_000;
+    private const string IbgeHost = "servicodados.ibge.org.br";
     private static readonly TimeSpan Cache = TimeSpan.FromHours(6);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
 
     public async Task<IndiceDto> ObterIpcaAcumuladoAsync()
     {
-        return (await cache.GetOrCreateAsync("indice:ipca12m", async entry =>
-        {
-            entry.Size = 1;
-            entry.AbsoluteExpirationRelativeToNow = Cache;
+        if (cache.TryGetValue(CacheKey, out IndiceDto? cached) && cached is not null)
+            return cached;
 
+        var gate = Locks.GetOrAdd(CacheKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            if (cache.TryGetValue(CacheKey, out cached) && cached is not null)
+                return cached;
+
+            var uri = ValidarUrl(opts.Value.IbgeUrl);
             List<(DateOnly Referencia, decimal Variacao)> variacoes;
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var json = await http.GetStringAsync(opts.Value.IbgeUrl, cts.Token);
+                var json = await ObterJsonLimitadoAsync(uri, cts.Token);
                 variacoes = ParsearIbgeV3(json);
             }
             catch (AppException)
@@ -59,11 +72,51 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
             var acumulado = Acumular(variacoes.Take(12).Select(v => v.Variacao));
             var ultima = variacoes[0].Referencia;
 
-            return new IndiceDto(
+            var dto = new IndiceDto(
                 acumulado,
                 $"IPCA acumulado 12 meses até {Formato.NomeMes(ultima.Month)}/{ultima.Year:0000}",
                 "IBGE — API v3 de agregados (tabela 1737, série 433)");
-        }))!;
+            cache.Set(CacheKey, dto, new MemoryCacheEntryOptions
+            {
+                Size = 1,
+                AbsoluteExpirationRelativeToNow = Cache,
+            });
+            return dto;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static Uri ValidarUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !uri.Host.Equals(IbgeHost, StringComparison.OrdinalIgnoreCase))
+            throw new AppException(503,
+                "Índice IPCA indisponível agora — informe o percentual manualmente e tente mais tarde.");
+        return uri;
+    }
+
+    private async Task<string> ObterJsonLimitadoAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > MaxResponseBytes)
+            throw new InvalidOperationException("IBGE response exceeds the size limit.");
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > MaxResponseBytes)
+                throw new InvalidOperationException("IBGE response exceeds the size limit.");
+            buffer.Write(chunk, 0, read);
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
     /// <summary>Composição dos 12 meses: Π(1 + v/100) − 1.</summary>
@@ -97,7 +150,7 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
                 if (!periodo.TryGetProperty("id", out var idProp)) continue;
                 var chave = idProp.GetString();
                 if (string.IsNullOrEmpty(chave) || chave.Length != 6) continue;
-                if (!DateOnly.TryParseExact(chave, "yyyyMM", out var referencia)) continue;
+                if (!DateOnly.TryParseExact(chave, "yyyyMM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var referencia)) continue;
 
                 if (!item.TryGetProperty("resultados", out var resultados)) continue;
                 foreach (var resultado in resultados.EnumerateArray())
@@ -107,7 +160,7 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
 
                     var texto = valorProp.GetString();
                     if (string.IsNullOrEmpty(texto) || texto == "..." || texto == "-") continue;
-                    if (!decimal.TryParse(texto, out var variacao)) continue;
+                    if (!decimal.TryParse(texto, NumberStyles.Number, CultureInfo.InvariantCulture, out var variacao)) continue;
 
                     if (!retorno.Any(r => r.Item1 == referencia))
                         retorno.Add((referencia, variacao));

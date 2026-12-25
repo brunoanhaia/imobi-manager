@@ -57,7 +57,11 @@ public class Contrato
     public List<Mensalidade> Mensalidades { get; set; } = new();
     public List<Reajuste> Reajustes { get; set; } = new();
 
-    public int PrazoMeses => ((DataFim.Year - DataInicio.Year) * 12) + DataFim.Month - DataInicio.Month + 1;
+    public int PrazoMeses => CalcularPrazoMeses(DataInicio, DataFim);
+
+    public static int CalcularPrazoMeses(DateOnly dataInicio, DateOnly dataFim)
+        => ((dataFim.Year - dataInicio.Year) * 12) + dataFim.Month - dataInicio.Month + 1
+           - (dataFim.Day < dataInicio.Day ? 1 : 0);
 }
 
 public class ContratoParte

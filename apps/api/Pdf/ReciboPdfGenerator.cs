@@ -114,7 +114,7 @@ public class ReciboPdfGenerator(IOptions<EmpresaOptions> options)
 
                     var payoutDetail = composition.Additions != 0
                         ? $"rendimento tributável de {Formato.Brl(composition.TaxableIncome)} + mora/juros de {Formato.Brl(composition.Additions)}"
-                        : $"rendimento tributável de {Formato.Brl(composition.TaxableIncome)} (aluguel menos taxa de administração de {c.TaxaAdministracaoPercentual:N2}%)";
+                        : $"rendimento tributável de {Formato.Brl(composition.TaxableIncome)} (aluguel menos taxa de administração de {Formato.Percentual(c.TaxaAdministracaoPercentual)})";
                     col.Item().PaddingTop(10).Text(
                         $"Repasse líquido ao proprietário ({imovel.Proprietario!.Nome}): " +
                         $"{Formato.Brl(composition.NetPayout)} ({payoutDetail}); " +
