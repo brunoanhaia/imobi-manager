@@ -61,6 +61,7 @@ The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images ar
 cp .env.example .env
 # Fill in POSTGRES_*, Jwt__Secret (min 32 chars), ApiPublica__Token (min 16),
 # ApiPublica__TokenFeeds (distinct from ApiPublica__Token, min 16),
+# ApiPublica__BaseUrl (public API origin reachable by portal crawlers),
 # Cors__Origens__0 (HTTPS origin), AllowedHosts (include ;api;127.0.0.1;localhost),
 # and Bootstrap__AdminPassword (first boot only; remove it afterwards).
 

@@ -63,7 +63,7 @@ services:
       # Site token and portal feeds token must be distinct (min 16 chars each).
       ApiPublica__Token: ${ApiPublica__Token:?set ApiPublica__Token in .env}
       ApiPublica__TokenFeeds: ${ApiPublica__TokenFeeds:?set ApiPublica__TokenFeeds in .env}
-      ApiPublica__BaseUrl: ${ApiPublica__BaseUrl:-http://localhost:8080}
+      ApiPublica__BaseUrl: ${ApiPublica__BaseUrl:?set ApiPublica__BaseUrl in .env (public API origin, e.g. https://api.example.com)}
       # Required HTTPS browser origin and explicit AllowedHosts (cannot be "*").
       # Include ";api;127.0.0.1;localhost" in AllowedHosts for Docker internal calls & healthcheck.
       Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
