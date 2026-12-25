@@ -223,6 +223,19 @@ public class IndiceServiceTests
         }
     }
 
+    [Fact]
+    public async Task ObterIpcaAcumulado_Redirect_Retorna503()
+    {
+        var handler = new StubHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)));
+        var service = CreateService(handler);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => service.ObterIpcaAcumuladoAsync());
+
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
     private static IndiceService CreateService(
         HttpMessageHandler handler,
         IMemoryCache? cache = null,
