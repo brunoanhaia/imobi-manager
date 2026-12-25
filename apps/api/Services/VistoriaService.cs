@@ -50,8 +50,6 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             throw new ConflictException("A vistoria de entrada só pode ser agendada em contrato ativo.");
         if (dto.Data < contrato.DataInicio)
             throw new ValidationException("A vistoria não pode ser anterior ao início do contrato.");
-        if (await db.Vistorias.AnyAsync(v => v.ContratoId == contratoId && v.Tipo == dto.Tipo))
-            throw new ConflictException("Já existe uma vistoria deste tipo para o contrato.");
 
         var vistoria = new Vistoria
         {
