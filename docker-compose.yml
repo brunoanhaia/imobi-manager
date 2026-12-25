@@ -27,7 +27,7 @@ services:
   minio:
     # PGSTY Silo — maintained drop-in fork of MinIO (community MinIO images are
     # no longer published); same S3 API, MINIO_* env vars and /data layout.
-    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     container_name: imobi-minio
     command: server /data --console-address ":9001"
     environment:

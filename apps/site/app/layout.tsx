@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { getSiteConfig } from '@/lib/site';
 import './globals.css';
 
+// Runtime SITE_URL/EMPRESA_* apply on the first response (no prerender/ISR).
+// Server fetches below must set next.revalidate explicitly or hit the API every request.
 export const dynamic = 'force-dynamic';
 
 export function generateMetadata(): Metadata {

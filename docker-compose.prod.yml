@@ -39,7 +39,9 @@ services:
   minio:
     # PGSTY Silo is a drop-in maintained fork of MinIO (community MinIO images
     # are no longer published); same S3 API, env vars, command and /data layout.
-    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    # MINIO_ROOT_PASSWORD is required when this profile is enabled (8+ chars), but
+    # :? would also fail the base stack; Compose interpolation is not profile-aware.
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     profiles: ["minio"]
     restart: unless-stopped
     command: server /data --console-address ":9001"
