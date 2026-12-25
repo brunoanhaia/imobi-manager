@@ -367,6 +367,10 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
 }
 
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
+    .AllowAnonymous()
+    .DisableRateLimiting();
+
 app.MapControllers();
 app.Run();
 
