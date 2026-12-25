@@ -4,6 +4,7 @@ using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ImobiManager.Api.Controllers;
 
@@ -42,6 +43,7 @@ public class MensalidadesController(FinanceiroService service) : ControllerBase
 
     /// <summary>RF-FIN-03: recibo em PDF (Admin/Financeiro).</summary>
     [HttpGet("{id:int}/recibo")]
+    [EnableRateLimiting("pdf")]
     [Authorize(Roles = "Admin,Financeiro")]
     public async Task<IActionResult> Recibo(int id)
     {

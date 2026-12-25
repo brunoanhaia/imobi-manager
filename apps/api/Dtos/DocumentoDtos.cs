@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ImobiManager.Api.Domain;
 
 namespace ImobiManager.Api.Dtos;
@@ -36,6 +37,10 @@ public record ChecklistDto(
     IReadOnlyList<ChecklistItemDto> Itens
 );
 
-public record AnaliseDocumentoDto(DocumentoStatus Status, string? Observacao);
+public record AnaliseDocumentoDto(
+    [param: EnumDataType(typeof(DocumentoStatus))] DocumentoStatus Status,
+    [param: MaxLength(500)] string? Observacao);
 
-public record UploadCampoDto(DocumentoTipo Tipo, DateOnly? Validade);
+public record UploadCampoDto(
+    [param: EnumDataType(typeof(DocumentoTipo))] DocumentoTipo Tipo,
+    DateOnly? Validade);

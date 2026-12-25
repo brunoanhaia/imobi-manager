@@ -318,3 +318,16 @@ public class CobrancaConfiguration : IEntityTypeConfiguration<Cobranca>
         b.HasIndex(x => new { x.MensalidadeId, x.Status });
     }
 }
+
+public class NotificationLogConfiguration : IEntityTypeConfiguration<NotificationLog>
+{
+    public void Configure(EntityTypeBuilder<NotificationLog> b)
+    {
+        b.ToTable("notification_logs");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Type).HasConversion<int>();
+        b.HasOne<Mensalidade>().WithMany()
+            .HasForeignKey(x => x.MensalidadeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.MensalidadeId, x.Type, x.Date }).IsUnique();
+    }
+}

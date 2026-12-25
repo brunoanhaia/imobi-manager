@@ -193,6 +193,8 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
 
     private static void Aplicar(Imovel i, CreateUpdateImovelDto dto)
     {
+        if (!Enum.IsDefined(dto.TipoImovel) || !Enum.IsDefined(dto.Finalidade))
+            throw new ValidationException("Tipo ou finalidade do imóvel inválidos.");
         i.TipoImovel = dto.TipoImovel;
         i.ProprietarioId = dto.ProprietarioId;
         i.Finalidade = dto.Finalidade;

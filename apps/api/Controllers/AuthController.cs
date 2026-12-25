@@ -17,7 +17,7 @@ public class AuthController(AuthService authService, ICurrentUser currentUser) :
     [EnableRateLimiting("login")]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
-        => Ok(await authService.LoginAsync(request));
+        => Ok(await authService.LoginAsync(request, HttpContext.Connection.RemoteIpAddress?.ToString()));
 
     [Authorize]
     [HttpGet("me")]

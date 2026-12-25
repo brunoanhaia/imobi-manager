@@ -1,6 +1,7 @@
 using ImobiManager.Api.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Services;
 using ImobiManager.Api.Domain;
@@ -45,12 +46,14 @@ public class VistoriasDetalheController(VistoriaService service) : ControllerBas
 
     /// <summary>Anexa fotos ao laudo (JPG/PNG/WEBP, até 8 MB cada).</summary>
     [HttpPost("{id:int}/fotos")]
+    [RequestSizeLimit(64 * 1024 * 1024)]
     public async Task<ActionResult<List<VistoriaFotoDto>>> AdicionarFotos(
         int id, [FromForm] List<IFormFile> arquivos)
         => Ok(await _service.AdicionarFotosAsync(id, arquivos));
 
     /// <summary>Laudo de vistoria em PDF.</summary>
     [HttpGet("{id:int}/pdf")]
+    [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Laudo(int id)
     {
         var vistoria = await _service.ObterAsync(id);

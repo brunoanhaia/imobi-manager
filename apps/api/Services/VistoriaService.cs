@@ -38,6 +38,7 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     {
         var contrato = await GarantirContratoAsync(contratoId);
 
+        if (!Enum.IsDefined(dto.Tipo)) throw new ValidationException("Tipo de vistoria inválido.");
         if (dto.Itens.Count == 0)
             throw new ValidationException("Registre ao menos um ambiente no laudo (ex.: sala, quartos, cozinha).");
         if (dto.Itens.Any(i => string.IsNullOrWhiteSpace(i.Comodo) || string.IsNullOrWhiteSpace(i.Descricao)))

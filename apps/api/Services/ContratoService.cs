@@ -85,12 +85,19 @@ public class ContratoService(
         // RF-CONT-01: datas e condições
         if (dto.DataFim <= dto.DataInicio)
             throw new ValidationException("A data final deve ser posterior à data de início.");
-        if (dto.DataFim < dto.DataInicio.AddMonths(1))
+        if (dto.DataFim < AddMonthsClamped(dto.DataInicio, 1))
             throw new ValidationException("O prazo mínimo do contrato é de 1 mês.");
+        if (dto.DataFim > AddMonthsClamped(dto.DataInicio, 240))
+            throw new ValidationException("O prazo máximo do contrato é de 240 meses.");
+        if (!Enum.IsDefined(dto.Garantia) || !Enum.IsDefined(dto.IndiceReajuste)
+            || dto.Partes.Any(p => !Enum.IsDefined(p.Papel)))
+            throw new ValidationException("Garantia, índice ou papel de parte inválido.");
         if (dto.DiaVencimento is < 1 or > 28)
             throw new ValidationException("O dia de vencimento deve estar entre 1 e 28.");
         if (dto.ValorAluguel <= 0)
             throw new ValidationException("O valor do aluguel deve ser maior que zero.");
+        if (dto.ValorCondominio < 0 || dto.ValorIptu < 0 || dto.ValorCaucao < 0)
+            throw new ValidationException("Valores monetários não podem ser negativos.");
         if (dto.TaxaAdministracaoPercentual is < 0 or > 100)
             throw new ValidationException("A taxa de administração deve estar entre 0 e 100%.");
         if (dto.MultaRescisoriaAluguais is < 0 or > 12)
@@ -248,6 +255,8 @@ public class ContratoService(
             throw new ConflictException("Apenas contratos ativos podem ser renovados.");
         if (dto.NovaDataFim <= contrato.DataFim)
             throw new ValidationException("A nova data final deve ser posterior à vigência atual.");
+        if (dto.NovaDataFim > AddMonthsClamped(contrato.DataInicio, 240))
+            throw new ValidationException("O prazo máximo do contrato é de 240 meses.");
 
         var limiteAtual = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
         var novoLimite = new DateOnly(dto.NovaDataFim.Year, dto.NovaDataFim.Month, 1);
@@ -541,6 +550,18 @@ public class ContratoService(
             Secao("DISPOSIÇÕES ESPECIAIS", dto.ClausulasExtras.Trim());
 
         return sb.ToString().TrimEnd();
+    }
+
+    private static DateOnly AddMonthsClamped(DateOnly date, int months)
+    {
+        try
+        {
+            return date.AddMonths(months);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return DateOnly.MaxValue;
+        }
     }
 
     private static ContratoDto ToDto(Contrato c)

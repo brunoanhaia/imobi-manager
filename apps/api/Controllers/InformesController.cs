@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ImobiManager.Api.Services;
 
 namespace ImobiManager.Api.Controllers;
@@ -15,6 +16,7 @@ public class InformesController(InformeService service) : ControllerBase
 {
     /// <summary>Gera o informe de rendimentos do proprietário para o ano-calendário.</summary>
     [HttpGet]
+    [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Gerar([FromQuery] int proprietarioId, [FromQuery] int ano)
     {
         var (pdf, nomeArquivo) = await service.GerarAsync(proprietarioId, ano);

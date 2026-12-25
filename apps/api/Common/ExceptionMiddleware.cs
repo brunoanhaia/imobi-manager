@@ -30,6 +30,17 @@ public class ExceptionMiddleware(RequestDelegate next, ILogger<ExceptionMiddlewa
             await context.Response.WriteAsync(JsonSerializer.Serialize(problem,
                 new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         }
+        catch (BadHttpRequestException ex)
+        {
+            var statusCode = ex.StatusCode == 413 ? 413 : 400;
+            context.Response.StatusCode = statusCode;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                title = statusCode == 413 ? "Requisição muito grande." : "Requisição inválida.",
+                status = statusCode
+            }));
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Erro não tratado");

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using ImobiManager.Api.Services;
 
 namespace ImobiManager.Api.Controllers;
@@ -12,6 +13,7 @@ public class PrestacaoController(PrestacaoService service) : ControllerBase
 {
     /// <summary>Gera o PDF da competência (competencia = dia 1 do mês) para o proprietário.</summary>
     [HttpGet]
+    [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Gerar(
         [FromQuery] DateOnly competencia,
         [FromQuery] int proprietarioId)

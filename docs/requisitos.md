@@ -30,11 +30,13 @@
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 400 genérico (não revela qual campo) | ✅ |
-| RF-AUT-02 | Senhas com BCrypt + mínimo 8 caracteres | Hash nunca persiste em texto puro; criação/alteração de senha <8 chars → 400 | ✅ |
+| RF-AUT-01 | Login por e-mail/senha retornando JWT | **Dado** credenciais válidas, **quando** `POST /api/auth/login`, **então** 200 com token + dados do usuário; credenciais inválidas → 401 genérico (não revela qual campo); e-mail malformado → 400 | ✅ |
+| RF-AUT-02 | Senhas com BCrypt + 12–72 caracteres, maiúscula, minúscula, número e especial | Hash nunca persiste em texto puro; criação/alteração fora da política → 400; 5 falhas em janela de 15 min por (conta + IP) → 429 por 15 min a partir da 5ª falha; par bloqueado responde 429 antes de verificar a senha; a mesma conta de outro IP continua entrando | ✅ |
 | RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | ✅ |
 | RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | ✅ |
 | RF-AUT-05 | Revogação de JWT por versão + estado ativo | Token contém claim `ver` conferido com `Usuario.TokenVersion` e `Ativo` em toda requisição autenticada; troca de papel, senha ou desativação → 401; token sem `ver` → 401; único Admin ativo não pode ser rebaixado/desativado (409) | ✅ |
+
+Limites HTTP: corpo padrão de 1 MB (64 MB nos uploads de fotos), `Cache-Control: no-store` em respostas autenticadas, CSP `default-src 'none'` em Production e headers `nosniff`/`DENY`/`no-referrer`. Atrás de proxy reverso, configure `ForwardedHeaders__KnownProxies__0` para confiar em `X-Forwarded-For`/`X-Forwarded-Proto`.
 
 Matriz RBAC (rota → perfis permitidos):
 
@@ -145,7 +147,7 @@ Matriz RBAC (rota → perfis permitidos):
 |----|-----------|----------------------|--------|
 | RF-PORT-01 | Feed XML padrão **VRSync** (Grupo OLX) com adaptadores isolados por portal: `/api/publica/v1/feeds/zap` (Zap+VivaReal) e `/feeds/olx`; flags independentes por imóvel | Imóvel Locado sai automaticamente do feed; sem token → 401; portal inválido → 400 | ✅ |
 | RF-PORT-02 | Anúncio por imóvel: título e texto próprios (fallback para a descrição) + fotos com URL pública autenticada por token | Feed contém ListingID, valores, localização e fotos | ✅ |
-| RF-APIPUB-01 | API pública v1 com tokens separados por escopo (`ApiPublica__Token` do site, só no header `X-Api-Token`, server-side; `ApiPublica__TokenFeeds` dos portais, header ou query, só em feeds/fotos), comparação em tempo constante, rate limit 60/min, cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas/endereço); imóvel não publicado → 404; fail-fast sem token configurado | ✅ |
+| RF-APIPUB-01 | API pública v1 com tokens separados por escopo (`ApiPublica__Token` do site, só no header `X-Api-Token`, server-side; `ApiPublica__TokenFeeds` dos portais, header ou query, só em feeds/fotos), comparação em tempo constante, rate limit 60/min (5/min em POST de leads e 20/min em feeds), cache de 60s: busca com filtros, ficha, fotos, POST de leads — **o site nunca acessa o banco** | Sem dados internos nas respostas (sem proprietário/taxas/endereço); imóvel não publicado → 404; fail-fast sem token configurado | ✅ |
 | RF-LEAD-01 | Pipeline de leads: origem rastreável (site/zap/vivaReal/olx/manual), corretor responsável (validado Admin/Corretor), status (novo→em atendimento→visita→convertido/perdido), histórico de interações auditável | Interação move "novo"→"em atendimento"; mudanças registradas no histórico; dashboard conta leads novos | ✅ |
 
 ## Fase 3 — implementada e validada (03/12/2026)

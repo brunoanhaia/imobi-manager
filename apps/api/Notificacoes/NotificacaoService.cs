@@ -5,6 +5,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace ImobiManager.Api.Notificacoes;
 
@@ -28,7 +29,7 @@ public record NotificacaoEmail(string Destinatario, string Assunto, string Corpo
 /// </summary>
 public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILogger<NotificacaoService> logger)
 {
-    public async Task<(int Vencendo, int Atrasadas, int Enviadas)> DispararDiarioAsync()
+    public async Task<(int Vencendo, int Atrasadas, int Enviadas, int FailedClaims)> DispararDiarioAsync()
     {
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
         var limite = hoje.AddDays(3);
@@ -40,7 +41,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
                     || m.Status == MensalidadeStatus.Atrasado))
             .Select(m => new
             {
-                m.Vencimento, m.Status, m.ValorAluguel, m.ValorCondominio, m.ValorIptu,
+                m.Id, m.Vencimento, m.Status, m.ValorAluguel, m.ValorCondominio, m.ValorIptu,
                 LocatarioNome = m.Contrato!.Partes!
                     .Where(p => p.Papel == PartePapel.Locatario)
                     .Select(p => p.Pessoa!.Nome).FirstOrDefault() ?? "—",
@@ -55,44 +56,112 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         var vencendo = mensalidades.Where(m => m.Status == MensalidadeStatus.Pendente).ToList();
         var atrasadas = mensalidades.Where(m => m.Status == MensalidadeStatus.Atrasado).ToList();
 
-        var emails = vencendo
-            .Where(m => m.LocatarioEmail != null)
-            .Select(m => TemplateVencimento(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!, m.Vencimento,
-                m.ValorAluguel + m.ValorCondominio + m.ValorIptu))
-            .Concat(atrasadas
-                .Where(m => m.LocatarioEmail != null)
-                .Select(m => TemplateAtraso(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!, m.Vencimento,
-                    m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje)))
-            .ToList();
+        var deliveredToday = (await db.NotificationLogs.AsNoTracking()
+                .Where(l => l.Date == hoje)
+                .Select(l => new { l.MensalidadeId, l.Type })
+                .ToListAsync())
+            .Select(l => (l.MensalidadeId, l.Type))
+            .ToHashSet();
 
         var enviadas = 0;
-        foreach (var email in emails)
+        var failedClaims = 0;
+
+        foreach (var m in vencendo.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
         {
-            if (await EnviarAsync(email)) enviadas++;
+            if (deliveredToday.Contains((m.Id, NotificationType.Vencimento))) continue;
+            var claim = await TryClaimAsync(m.Id, NotificationType.Vencimento, hoje);
+            if (claim is null) continue;
+            var email = TemplateVencimento(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!,
+                m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu);
+            if (await EnviarAsync(email))
+                enviadas++;
+            else if (!await ReleaseClaimAsync(claim))
+                failedClaims++;
+        }
+
+        foreach (var m in atrasadas.Where(m => EmailValidator.IsSingleAddress(m.LocatarioEmail)))
+        {
+            if (deliveredToday.Contains((m.Id, NotificationType.Atraso))) continue;
+            var claim = await TryClaimAsync(m.Id, NotificationType.Atraso, hoje);
+            if (claim is null) continue;
+            var email = TemplateAtraso(m.LocatarioEmail!, m.LocatarioNome, m.Endereco!,
+                m.Vencimento, m.ValorAluguel + m.ValorCondominio + m.ValorIptu, hoje);
+            if (await EnviarAsync(email))
+                enviadas++;
+            else if (!await ReleaseClaimAsync(claim))
+                failedClaims++;
         }
 
         logger.LogInformation(
             "Notificações: {Vencendo} a vencer, {Atrasadas} atrasadas, {Enviadas} e-mails entregues.",
             vencendo.Count, atrasadas.Count, enviadas);
 
-        return (vencendo.Count, atrasadas.Count, enviadas);
+        return (vencendo.Count, atrasadas.Count, enviadas, failedClaims);
+    }
+
+    internal async Task<NotificationLog?> TryClaimAsync(int mensalidadeId, NotificationType type, DateOnly date)
+    {
+        var log = new NotificationLog { MensalidadeId = mensalidadeId, Type = type, Date = date };
+        db.NotificationLogs.Add(log);
+        try
+        {
+            await db.SaveChangesAsync();
+            return log;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_notification_logs_MensalidadeId_Type_Date"
+        })
+        {
+            db.Entry(log).State = EntityState.Detached;
+            return null;
+        }
+    }
+
+    // ponytail: claim-before-send is at-most-once; a crash after the claim skips that notice until the next day.
+    internal async Task<bool> ReleaseClaimAsync(NotificationLog log)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            db.NotificationLogs.Remove(log);
+            try
+            {
+                await db.SaveChangesAsync();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                db.Entry(log).State = EntityState.Detached;
+                if (attempt == 1)
+                    logger.LogError(ex, "Falha ao liberar claim de notificação {NotificationLogId}.", log.Id);
+            }
+        }
+        return false;
     }
 
     private async Task<bool> EnviarAsync(NotificacaoEmail email)
     {
+        if (!EmailValidator.IsSingleAddress(email.Destinatario))
+        {
+            logger.LogWarning("Notificação ignorada: destinatário inválido.");
+            return false;
+        }
+
         var opts = smtp.Value;
         if (!opts.Ativo)
         {
-            logger.LogInformation("SMTP inativo — simulação: '{Assunto}' para {Destinatario}", email.Assunto, email.Destinatario);
+            logger.LogInformation("SMTP inativo — simulação: '{Assunto}'", email.Assunto);
             return false;
         }
 
         try
         {
+            // ponytail: SmtpClient kept to avoid adding MailKit; TLS is mandatory on every port.
             using var cliente = new SmtpClient(opts.Host, opts.Porta)
             {
                 Credentials = new NetworkCredential(opts.Usuario, opts.Senha),
-                EnableSsl = opts.Porta != 25,
+                EnableSsl = true,
             };
             using var mensagem = new MailMessage(opts.Remetente, email.Destinatario, email.Assunto, email.Corpo)
             {
@@ -103,7 +172,7 @@ public class NotificacaoService(AppDbContext db, IOptions<SmtpOptions> smtp, ILo
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Falha ao enviar notificação para {Destinatario}", email.Destinatario);
+            logger.LogError(ex, "Falha ao enviar notificação '{Assunto}'", email.Assunto);
             return false;
         }
     }

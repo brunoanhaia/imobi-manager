@@ -133,9 +133,9 @@ public static class DbInitializer
     private static string SenhaSeed(IConfiguration configuration, string chave)
     {
         var valor = configuration[chave];
-        if (string.IsNullOrWhiteSpace(valor) || valor.Length < 8)
+        if (string.IsNullOrWhiteSpace(valor) || valor.Length < 12)
             throw new InvalidOperationException(
-                $"Seed de demonstração requer {chave.Replace(":", "__")} (mínimo 8 caracteres). " +
+                $"Seed de demonstração requer {chave.Replace(":", "__")} (mínimo 12 caracteres). " +
                 "Defina no .env ou remova o seed em produção.");
         return valor;
     }

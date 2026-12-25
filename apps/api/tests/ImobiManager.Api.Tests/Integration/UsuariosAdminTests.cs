@@ -99,7 +99,7 @@ public class UsuariosAdminTests : IClassFixture<ApiFixture>
     {
         var admin = await _api.ClienteAdminAsync();
         var email = $"corretor-{Guid.NewGuid():N}@imobiliaria.local";
-        const string senhaInicial = "SenhaInicial1";
+        const string senhaInicial = "SenhaInicial1!";
 
         var criacao = await admin.PostAsync("/api/usuarios", ApiFixture.Json(new
         {
@@ -114,9 +114,9 @@ public class UsuariosAdminTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.BadRequest, invalida.StatusCode);
 
         var valida = await admin.PutAsync($"/api/usuarios/{id}/senha",
-            ApiFixture.Json(new { novaSenha = "NovaSenha123" }));
+            ApiFixture.Json(new { novaSenha = "NovaSenha123!" }));
         Assert.Equal(HttpStatusCode.NoContent, valida.StatusCode);
-        var client = await _api.ClienteAutenticadoAsync(email, "NovaSenha123");
+        var client = await _api.ClienteAutenticadoAsync(email, "NovaSenha123!");
         Assert.NotNull(client);
     }
 

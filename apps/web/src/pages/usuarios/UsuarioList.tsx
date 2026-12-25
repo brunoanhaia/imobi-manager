@@ -160,7 +160,7 @@ export default function UsuarioList() {
                 name="senha"
                 label="Senha"
                 type="password"
-                rules={{ required: 'Obrigatório', minLength: { value: 8, message: 'Mínimo de 8 caracteres' } }}
+                rules={{ required: 'Obrigatório', minLength: { value: 12, message: 'Mínimo de 12 caracteres' } }}
               />
             )}
             <CampoSelect
@@ -202,7 +202,7 @@ export default function UsuarioList() {
               helperText={senhaForm.formState.errors.novaSenha?.message}
               {...senhaForm.register('novaSenha', {
                 required: 'Obrigatório',
-                minLength: { value: 8, message: 'Mínimo de 8 caracteres' },
+                minLength: { value: 12, message: 'Mínimo de 12 caracteres' },
               })}
             />
           </Box>

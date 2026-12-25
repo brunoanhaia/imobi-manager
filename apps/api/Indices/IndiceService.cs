@@ -32,6 +32,7 @@ public class IndiceService(HttpClient http, IMemoryCache cache, IOptionsSnapshot
     {
         return (await cache.GetOrCreateAsync("indice:ipca12m", async entry =>
         {
+            entry.Size = 1;
             entry.AbsoluteExpirationRelativeToNow = Cache;
 
             List<(DateOnly Referencia, decimal Variacao)> variacoes;

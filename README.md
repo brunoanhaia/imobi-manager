@@ -29,7 +29,7 @@ cd apps/web && npm install && cd ../..
 
 # 4. Site público (Fase 3 — sistema distinto)
 cd apps/site && npm install && cd ../..
-./scripts/dev-site.sh                   # http://localhost:3000
+./scripts/dev-site.sh                   # http://localhost:5175
 ```
 
 Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
@@ -44,7 +44,7 @@ também é só de dev, então o usuário da aplicação não precisa de privilé
 elevado).
 
 As senhas iniciais **não ficam no código**: vêm de `Seed__AdminPassword`,
-`Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (mínimo 8
+`Seed__CorretorPassword` e `Seed__FinanceiroPassword` no `.env` (mínimo 12
 caracteres). Os e-mails padrão são `admin@imobiliaria.local`,
 `corretora@imobiliaria.local` e `financeiro@imobiliaria.local`, e podem ser
 sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
@@ -53,6 +53,10 @@ sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 O seed cria também pessoas (2 proprietários, 2 locatários — um sem documentos, para demonstrar o bloqueio — e 1 fiador), 3 imóveis, 8 cláusulas padrão e um contrato ativo com mensalidades (1 paga, 1 atrasada).
 
 ### Produção — fail-fast de segurança
+
+Em `Production`, configure também `Cors__Origens__0` (origem HTTPS do navegador; use `Cors__Origens__1`, ... para mais origens) e `AllowedHosts` (host da API). Atrás de um reverse proxy, adicione o IP dele em `ForwardedHeaders__KnownProxies__0` para que o rate limiting use o IP real do cliente via `X-Forwarded-For`.
+
+Production also requires `Cors__Origens__0` (an HTTPS web origin; add `Cors__Origens__1`, ... for more) and `AllowedHosts` (the API host name). Behind a reverse proxy, add its IP to `ForwardedHeaders__KnownProxies__0` so rate limiting partitions by the real client IP.
 
 A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
 (mínimo 16), `ApiPublica__TokenFeeds` (mínimo 16, diferente do token do site) e `ConnectionStrings__Database`. Em `Production`, esses valores

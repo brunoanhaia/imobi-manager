@@ -4,6 +4,7 @@ using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ImobiManager.Api.Controllers;
 
@@ -35,6 +36,7 @@ public class ContratosController(ContratoService service) : ControllerBase
 
     /// <summary>RF-CONT-05: PDF do contrato.</summary>
     [HttpGet("{id:int}/pdf")]
+    [EnableRateLimiting("pdf")]
     public async Task<IActionResult> Pdf(int id)
     {
         var contrato = await service.ObterAsync(id);

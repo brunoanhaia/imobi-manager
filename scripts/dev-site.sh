@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sobe o site público (Next.js) carregando o .env da raiz.
+# Starts the Next.js site loading NEXT_PUBLIC_* and server-only API_TOKEN from the root .env.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,12 +11,17 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-set -a
-while IFS= read -r line; do
-  [[ -z "$line" || "$line" == \#* ]] && continue
-  export "$line"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  line="${line%$'\r'}"
+  [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+  key="${line%%=*}"
+  [[ "$key" == NEXT_PUBLIC_* || "$key" == API_TOKEN ]] || continue
+  value="${line#*=}"
+  if [[ ( "$value" == \"*\" && "$value" == *\" ) || ( "$value" == \'*\' && "$value" == *\' ) ]]; then
+    value="${value:1:${#value}-2}"
+  fi
+  export "$key=$value"
 done < "$ENV_FILE"
-set +a
 
 cd "$ROOT/apps/site"
 exec npm run dev "$@"

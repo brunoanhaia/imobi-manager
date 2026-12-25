@@ -51,6 +51,10 @@ public class UsuarioServiceValidationTests
     public void ValidarEmail_NormalizaEnderecoValido(string email)
         => Assert.Equal(email.Trim().ToLowerInvariant(), UsuarioService.ValidarEmail(email));
 
+    [Fact]
+    public void ValidarEmail_AceitaEnderecoComAspas()
+        => Assert.Equal("\"a@b\"@example.com", UsuarioService.ValidarEmail("\"a@b\"@example.com"));
+
     [Theory]
     [InlineData("")]
     [InlineData("sem-arroba")]
@@ -70,25 +74,37 @@ public class UsuarioServiceValidationTests
     }
 
     [Fact]
-    public void ValidarSenha_AceitaSenhaCom8Caracteres()
-        => UsuarioService.ValidarSenha("senha123");
+    public void ValidarSenha_AceitaSenhaValida()
+        => UsuarioService.ValidarSenha("SenhaValida1!");
 
     [Theory]
     [InlineData("")]
-    [InlineData("        ")] // espaços apenas passavam no length < 8
+    [InlineData("        ")]
     [InlineData("1234567")]
+    [InlineData("Senha1234567")] // no special character
+    [InlineData("senha1234567!")] // no uppercase
     [InlineData(null)]
-    public void ValidarSenha_RejeitaVaziaOuCurta(string? senha)
+    public void ValidarSenha_RejeitaVaziaOuInvalida(string? senha)
         => Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(senha));
 
     [Fact]
-    public void ValidarSenha_RejeitaAcimaDe72Bytes()
+    public void ValidarSenha_RejeitaAcimaDe72Caracteres()
     {
-        Assert.Equal(72, System.Text.Encoding.UTF8.GetByteCount(new string('a', 72)));
-        UsuarioService.ValidarSenha(new string('a', 72));
-        Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(new string('a', 73)));
-        // 37 x 'é' = 74 bytes UTF-8, embora tenha só 37 caracteres
-        Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(new string('é', 37)));
-        UsuarioService.ValidarSenha(new string('é', 36)); // 72 bytes
+        var valid72 = "Aa1!" + new string('a', 68);
+        Assert.Equal(72, valid72.Length);
+        UsuarioService.ValidarSenha(valid72);
+        Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(valid72 + "a"));
+    }
+
+    [Fact]
+    public void ValidarSenha_RejeitaAcimaDe72BytesUtf8()
+    {
+        var limite = "Aa1!" + new string('é', 34); // 38 chars, 72 bytes
+        Assert.Equal(72, System.Text.Encoding.UTF8.GetByteCount(limite));
+        UsuarioService.ValidarSenha(limite);
+
+        var acima = "Aa1!" + new string('é', 35); // 39 chars, 74 bytes
+        Assert.True(acima.Length < 72);
+        Assert.Throws<ValidationException>(() => UsuarioService.ValidarSenha(acima));
     }
 }
