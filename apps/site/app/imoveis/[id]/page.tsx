@@ -20,6 +20,15 @@ function parseId(valor: string): number | null {
   return Number.isSafeInteger(id) && id <= MAX_ID ? id : null;
 }
 
+async function carregarImovel(idBruto: string) {
+  const id = parseId(idBruto);
+  return id === null ? null : obterImovel(id);
+}
+
+function precoVenda(imovel: { valorVenda: number | null }): string {
+  return imovel.valorVenda != null && imovel.valorVenda > 0 ? brl(imovel.valorVenda) : 'Consulte';
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id: idBruto } = await params;
   const id = parseId(idBruto);
@@ -52,9 +61,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FichaImovel({ params }: Props) {
   const { id: idBruto } = await params;
-  const id = parseId(idBruto);
-  if (id === null) notFound();
-  const imovel = await obterImovel(id);
+  const imovel = await carregarImovel(idBruto);
   if (!imovel) notFound();
 
   const total = (imovel.valorAluguel ?? 0) + imovel.valorCondominio + imovel.valorIptu;
@@ -168,7 +175,7 @@ export default async function FichaImovel({ params }: Props) {
         ) : (
           <>
             <h3>Resumo da venda</h3>
-            <div className="resumo"><span>Preço de venda</span><span><strong>{imovel.valorVenda != null && imovel.valorVenda > 0 ? brl(imovel.valorVenda) : 'Consulte'}</strong></span></div>
+            <div className="resumo"><span>Preço de venda</span><span><strong>{precoVenda(imovel)}</strong></span></div>
             <div className="resumo"><span>Condomínio (mensal)</span><span>{brl(imovel.valorCondominio)}</span></div>
             <div className="resumo"><span>IPTU (mensal)</span><span>{brl(imovel.valorIptu)}</span></div>
             <div className="resumo total"><span>Custos mensais aproximados</span><span>{brl(imovel.valorCondominio + imovel.valorIptu)}</span></div>
