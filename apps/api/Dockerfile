@@ -1,14 +1,14 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-# Restaura primeiro só o .csproj para aproveitar cache de camadas do Docker.
+# Restore only the .csproj first to maximize Docker layer caching.
 COPY ImobiManager.Api.csproj ./
 RUN dotnet restore ImobiManager.Api.csproj
 
 COPY . ./
 RUN dotnet publish ImobiManager.Api.csproj -c Release -o /app/publish --no-restore
 
-# Base Debian (não Alpine) para manter compatibilidade com libs nativas/fontes do QuestPDF.
+# Debian-based image (not Alpine) for native library and font compatibility with QuestPDF.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl libfontconfig1 fonts-dejavu-core \
@@ -17,7 +17,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /app/publish ./
 
-# Diretório padrão do LocalDiskStorage (monte um volume aqui em produção).
+# Default directory for LocalDiskStorage (mount a persistent volume here in production).
 RUN mkdir -p /app/data/storage && chown -R "$APP_UID:$APP_UID" /app/data
 
 ENV ASPNETCORE_ENVIRONMENT=Production \

@@ -52,28 +52,28 @@ sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 
 O seed cria também pessoas (2 proprietários, 2 locatários — um sem documentos, para demonstrar o bloqueio — e 1 fiador), 3 imóveis, 8 cláusulas padrão e um contrato ativo com mensalidades (1 paga, 1 atrasada).
 
-### Produção com Docker (imagens GHCR)
+### Production with Docker (GHCR images)
 
-As imagens `imobi-manager-api`, `imobi-manager-web` e `imobi-manager-site` são publicadas no **GHCR** pelo workflow [docker-release.yml](.github/workflows/docker-release.yml) automaticamente a cada release criada pelo Release Please (ou manualmente via `workflow_dispatch` / push de tag `v*`). Cada release também anexa `docker-compose.prod.yml` e `.env.example`.
+The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch` / pushing a `v*` tag). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
 
 ```bash
-# 1. Baixe docker-compose.prod.yml e .env.example da release (ou clone o repo)
+# 1. Download docker-compose.prod.yml and .env.example from the release (or clone the repo)
 cp .env.example .env
-# preencha POSTGRES_*, Jwt__Secret (min. 32), ApiPublica__Token (min. 16)
-# e Seed__*Password (ou Seed__Enabled=false se usar banco/usuários próprios)
+# fill in POSTGRES_*, Jwt__Secret (min 32 chars), ApiPublica__Token (min 16 chars),
+# and Seed__*Password (or set Seed__Enabled=false if using an existing DB/users)
 
-# 2. Sistema interno (PostgreSQL + API + Painel em http://localhost:8080)
+# 2. Internal system (PostgreSQL + API + Admin Panel at http://localhost:8080)
 docker compose -f docker-compose.prod.yml up -d
 
-# Opcional: incluir site público (:3000) e/ou MinIO
+# Optional: include the public site (:3000) and/or MinIO
 docker compose -f docker-compose.prod.yml --profile site up -d
 docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
 
-# Atualizar versão (ajuste IMOBI_VERSION no .env)
+# Update version (adjust IMOBI_VERSION in .env)
 docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
 ```
 
-O container `web` (Nginx) faz proxy de `/api/` para `http://api:8080` — evitando CORS — e o `site` (Next.js *standalone*) lê `API_URL`, `API_TOKEN` e `EMPRESA_*` em runtime no servidor, sem gravar segredos no bundle do navegador.
+The `web` (Nginx) container proxies `/api/` to `http://api:8080` — avoiding CORS — and `site` (Next.js *standalone*) reads `API_URL`, `API_TOKEN`, and `EMPRESA_*` at runtime on the server without baking secrets into the browser bundle.
 
 ### Produção — fail-fast de segurança
 

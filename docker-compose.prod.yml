@@ -1,19 +1,19 @@
-# Stack completa de PRODUÇÃO usando imagens pré-compiladas do GHCR.
+# Full PRODUCTION stack using pre-built images from GHCR.
 #
-# Uso básico (sistema interno: PostgreSQL + API + Painel):
-#   cp .env.example .env   # preencha os segredos obrigatórios
+# Basic usage (internal system: PostgreSQL + API + Admin Panel):
+#   cp .env.example .env   # fill in the required secrets
 #   docker compose -f docker-compose.prod.yml up -d
 #
-# Com site público e/ou MinIO (profiles opcionais):
+# With public site and/or MinIO (optional profiles):
 #   docker compose -f docker-compose.prod.yml --profile site up -d
 #   docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
 #
-# Atualização de versão:
-#   # ajuste IMOBI_VERSION no .env (ex.: 0.2.0) e rode:
+# Updating versions:
+#   # update IMOBI_VERSION in .env (e.g. 0.2.0) and run:
 #   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
 #
-# Dica: termine TLS em um reverse proxy na frente das portas WEB_PORT / SITE_PORT
-# (ex.: Caddy, Traefik ou Nginx do host).
+# Tip: terminate TLS at a reverse proxy in front of WEB_PORT / SITE_PORT
+# (e.g. Caddy, Traefik, or host Nginx).
 
 name: imobi-manager
 
@@ -22,9 +22,9 @@ services:
     image: postgres:19-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
-      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -57,12 +57,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
-      # Segredos obrigatórios (fail-fast na API em Production).
-      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB:?defina POSTGRES_DB no .env};Username=${POSTGRES_USER:?defina POSTGRES_USER no .env};Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
-      Jwt__Secret: ${Jwt__Secret:?defina Jwt__Secret no .env}
-      ApiPublica__Token: ${ApiPublica__Token:?defina ApiPublica__Token no .env}
+      # Required secrets (API fails fast in Production when missing).
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB:?set POSTGRES_DB in .env};Username=${POSTGRES_USER:?set POSTGRES_USER in .env};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      Jwt__Secret: ${Jwt__Secret:?set Jwt__Secret in .env}
+      ApiPublica__Token: ${ApiPublica__Token:?set ApiPublica__Token in .env}
       ApiPublica__BaseUrl: ${ApiPublica__BaseUrl:-http://localhost:8080}
-      # Seed inicial (defina Seed__Enabled=false se já tiver banco/usuários próprios).
+      # Initial seed (set Seed__Enabled=false if using an existing database or custom users).
       Seed__Enabled: ${Seed__Enabled:-true}
       Seed__AdminPassword: ${Seed__AdminPassword:-}
       Seed__CorretorPassword: ${Seed__CorretorPassword:-}
@@ -70,7 +70,7 @@ services:
       Seed__AdminEmail: ${Seed__AdminEmail:-admin@imobiliaria.local}
       Seed__CorretorEmail: ${Seed__CorretorEmail:-corretora@imobiliaria.local}
       Seed__FinanceiroEmail: ${Seed__FinanceiroEmail:-financeiro@imobiliaria.local}
-      # Storage (padrão LocalDisk em volume persistente; mude para Minio com --profile minio).
+      # Storage (defaults to LocalDisk on a persistent volume; switch to Minio with --profile minio).
       Storage__Provider: ${Storage__Provider:-LocalDisk}
       Storage__LocalRoot: /app/data/storage
       Storage__MinioEndpoint: ${Storage__MinioEndpoint:-minio:9000}
@@ -78,7 +78,7 @@ services:
       Storage__MinioSecretKey: ${Storage__MinioSecretKey:-}
       Storage__MinioBucket: ${Storage__MinioBucket:-imobi}
       Storage__MinioSecure: ${Storage__MinioSecure:-false}
-      # Integrações opcionais.
+      # Optional integrations.
       Smtp__Ativo: ${Smtp__Ativo:-false}
       Smtp__Host: ${Smtp__Host:-}
       Smtp__Porta: ${Smtp__Porta:-587}
@@ -123,9 +123,9 @@ services:
       api:
         condition: service_healthy
     environment:
-      # Lidas em runtime pelo servidor Next.js (sem depender de NEXT_PUBLIC_* no build).
+      # Read at runtime by the Next.js server (no NEXT_PUBLIC_* build-time dependency).
       API_URL: http://api:8080
-      API_TOKEN: ${ApiPublica__Token:?defina ApiPublica__Token no .env}
+      API_TOKEN: ${ApiPublica__Token:?set ApiPublica__Token in .env}
       EMPRESA_NOME: ${EMPRESA_NOME:-Imobiliária Horizonte}
       EMPRESA_TELEFONE: ${EMPRESA_TELEFONE:-(11) 3333-0000}
       EMPRESA_EMAIL: ${EMPRESA_EMAIL:-contato@horizonteimoveis.com.br}
