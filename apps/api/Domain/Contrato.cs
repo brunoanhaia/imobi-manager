@@ -57,7 +57,16 @@ public class Contrato
     public List<Mensalidade> Mensalidades { get; set; } = new();
     public List<Reajuste> Reajustes { get; set; } = new();
 
-    public int PrazoMeses => ((DataFim.Year - DataInicio.Year) * 12) + DataFim.Month - DataInicio.Month + 1;
+    public int PrazoMeses => CalcularPrazoMeses(DataInicio, DataFim);
+
+    /// <summary>
+    /// Contract term in months: the end month counts only when the end day is past the
+    /// start day. End date on the anniversary closes the Nth month (15/01/2026→15/01/2027
+    /// is 12 months; →16/01/2027 is 13); end == start + 240 months reports 240.
+    /// </summary>
+    public static int CalcularPrazoMeses(DateOnly dataInicio, DateOnly dataFim)
+        => ((dataFim.Year - dataInicio.Year) * 12) + dataFim.Month - dataInicio.Month
+           + (dataFim.Day > dataInicio.Day ? 1 : 0);
 }
 
 public class ContratoParte

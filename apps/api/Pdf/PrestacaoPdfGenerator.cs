@@ -47,7 +47,7 @@ public class PrestacaoPdfGenerator(IOptions<EmpresaOptions> options)
                         col.Item().Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(8).Column(secao =>
                         {
                             secao.Item().Text(
-                                $"{imovel.Codigo} — {imovel.Endereco}   (contrato {imovel.ContratoNumero}, taxa adm. {imovel.TaxaPercentual:N2}%)")
+                                $"{imovel.Codigo} — {imovel.Endereco}   (contrato {imovel.ContratoNumero}, taxa adm. {Formato.Percentual(imovel.TaxaPercentual)})")
                                 .Bold().FontSize(9.5f);
 
                             if (imovel.Recebidas.Count > 0)

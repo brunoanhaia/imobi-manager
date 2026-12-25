@@ -158,7 +158,7 @@ export default function ContratoDetail() {
             valor={<><Link to={`/imoveis/${contrato.imovelId}`}>{contrato.imovelCodigo}</Link> — {contrato.imovelEndereco}, {contrato.imovelBairro}, {contrato.imovelCidade}</>}
           />
           <Campo rotulo="Proprietário" valor={contrato.proprietarioNome} />
-          <Campo rotulo="Vigência" valor={`${dt(contrato.dataInicio)} → ${dt(contrato.dataFim)} (${contrato.prazoMeses} competências)`} />
+          <Campo rotulo="Vigência" valor={`${dt(contrato.dataInicio)} → ${dt(contrato.dataFim)} (${contrato.prazoMeses} ${contrato.prazoMeses === 1 ? 'mês' : 'meses'})`} />
           <Campo rotulo="Vencimento" valor={`dia ${contrato.diaVencimento}`} />
           <Campo rotulo="Multa rescisória" valor={`${contrato.multaRescisoriaAluguais} aluguel(is)`} />
           <Campo rotulo="Aluguel" valor={brl(contrato.valorAluguel)} />

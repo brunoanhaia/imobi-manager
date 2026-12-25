@@ -501,7 +501,7 @@ public class ContratoService(
         {
             IndiceReajuste.IGPM => "anual, pela variação acumulada do IGP-M (FGV)",
             IndiceReajuste.IPCA => "anual, pela variação acumulada do IPC-A (IBGE)",
-            IndiceReajuste.PercentualFixo => $"anual, de {dto.PercentualReajusteFixo:N2}% (percentual fixo)",
+            IndiceReajuste.PercentualFixo => $"anual, de {Formato.Percentual(dto.PercentualReajusteFixo ?? 0m)} (percentual fixo)",
             _ => "anual, conforme índice pactuado"
         };
         Secao("DO REAJUSTE",
@@ -525,7 +525,7 @@ public class ContratoService(
         };
         Secao("DA GARANTIA", garantia);
 
-        var prazo = ((dto.DataFim.Year - dto.DataInicio.Year) * 12) + dto.DataFim.Month - dto.DataInicio.Month + 1;
+        var prazo = Contrato.CalcularPrazoMeses(dto.DataInicio, dto.DataFim);
         Secao("DA DURAÇÃO E DA PRORROGAÇÃO",
             $"A presente locação tem prazo determinado de {Formato.PrazoExtenso(prazo)}, contado de " +
             $"{Formato.DataExtenso(dto.DataInicio)} a {Formato.DataExtenso(dto.DataFim)}. Finda a vigência sem " +

@@ -161,8 +161,8 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         if (m.Status == MensalidadeStatus.Atrasado)
         {
             var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
-            var (dias, multa, juros) = Mora.Calcular(m.Vencimento, m.ValorTotal, hoje);
-            diasAtraso = dias;
+            var (_, multa, juros) = Mora.Calcular(m.Vencimento, m.ValorTotal, hoje);
+            diasAtraso = Mora.DiasAtraso(m.Vencimento, hoje);
             multaMora = multa;
             jurosMora = juros;
         }
