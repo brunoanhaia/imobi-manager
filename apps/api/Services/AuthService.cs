@@ -1,3 +1,4 @@
+using System.Data;
 using System.Net.Mail;
 using System.Text;
 using ImobiManager.Api.Auth;
@@ -104,32 +105,55 @@ public class UsuarioService(AppDbContext db)
 
     public async Task<UsuarioDto> AtualizarAsync(int id, UpdateUsuarioDto dto)
     {
-        var usuario = await db.Usuarios.FindAsync(id)
-            ?? throw new NotFoundException("Usuário não encontrado.");
+        // Serializable + retrying execution strategy: the last-active-Admin check, the update and the
+        // TokenVersion bump form one atomic unit. PostgreSQL may abort one of two concurrent admin edits
+        // with a serialization failure; the strategy re-runs the delegate against the committed state.
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id)
+                ?? throw new NotFoundException("Usuário não encontrado.");
 
-        var nome = ValidarNome(dto.Nome);
-        var role = ParseRole(dto.Role);
+            var nome = ValidarNome(dto.Nome);
+            var role = ParseRole(dto.Role);
 
-        // Keep at least one active Admin: the last one cannot be demoted or deactivated.
-        // ponytail: check-then-write has a TOCTOU race under concurrent updates; fine for single-admin usage, cover with a DB constraint/serializable transaction if concurrent admin edits become real.
-        var desativaOuRebaixa = role != UsuarioRole.Admin || !dto.Ativo;
-        if (usuario.Role == UsuarioRole.Admin && usuario.Ativo && desativaOuRebaixa
-            && !await db.Usuarios.AnyAsync(u => u.Id != id && u.Role == UsuarioRole.Admin && u.Ativo))
-            throw new ConflictException("Não é possível desativar ou rebaixar o único Admin ativo.");
+            // Keep at least one active Admin: the last one cannot be demoted or deactivated.
+            var desativaOuRebaixa = role != UsuarioRole.Admin || !dto.Ativo;
+            if (usuario.Role == UsuarioRole.Admin && usuario.Ativo && desativaOuRebaixa
+                && !await db.Usuarios.AnyAsync(u => u.Id != id && u.Role == UsuarioRole.Admin && u.Ativo))
+                throw new ConflictException("Não é possível desativar ou rebaixar o único Admin ativo.");
 
-        usuario.Nome = nome;
-        usuario.Role = role;
-        usuario.Ativo = dto.Ativo;
-        await db.SaveChangesAsync();
-        return ToDto(usuario);
+            // One statement: the protected fields and the revocation bump become visible together, so a
+            // concurrent sign-in never sees the new version paired with the old role or activation.
+            // Ordinary profile updates leave TokenVersion untouched.
+            var revoga = usuario.Role != role || (usuario.Ativo && !dto.Ativo);
+            if (revoga)
+                await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Nome, nome)
+                    .SetProperty(u => u.Role, role)
+                    .SetProperty(u => u.Ativo, dto.Ativo)
+                    .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
+            else
+                await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.Nome, nome)
+                    .SetProperty(u => u.Role, role)
+                    .SetProperty(u => u.Ativo, dto.Ativo));
+
+            await tx.CommitAsync();
+            return new UsuarioDto(usuario.Id, nome, usuario.Email, role.ToString(), dto.Ativo, usuario.CriadoEm);
+        });
     }
 
     public async Task TrocarSenhaAsync(int id, TrocarSenhaDto dto)
     {
-        var usuario = await db.Usuarios.FindAsync(id)
-            ?? throw new NotFoundException("Usuário não encontrado.");
+        if (!await db.Usuarios.AnyAsync(u => u.Id == id))
+            throw new NotFoundException("Usuário não encontrado.");
         ValidarSenha(dto.NovaSenha);
-        usuario.SenhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
-        await db.SaveChangesAsync();
+        var senhaHash = BCrypt.Net.BCrypt.HashPassword(dto.NovaSenha);
+        // One statement: the new hash and the revocation bump become visible together.
+        await db.Usuarios.Where(u => u.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(u => u.SenhaHash, senhaHash)
+            .SetProperty(u => u.TokenVersion, u => u.TokenVersion + 1));
     }
 }

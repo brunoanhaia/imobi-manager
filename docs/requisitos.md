@@ -34,6 +34,7 @@
 | RF-AUT-02 | Senhas com BCrypt + mínimo 8 caracteres | Hash nunca persiste em texto puro; criação/alteração de senha <8 chars → 400 | ✅ |
 | RF-AUT-03 | Perfis: Admin, Corretor, Financeiro (RBAC por rota) | Matriz da tabela abaixo aplicada em **toda** rota; rota sem `[Authorize]` = bug | ✅ |
 | RF-AUT-04 | Rate limiting no login | ≥10 tentativas/min por IP → 429 | ✅ |
+| RF-AUT-05 | Revogação de JWT por versão + estado ativo | Token contém claim `ver` conferido com `Usuario.TokenVersion` e `Ativo` em toda requisição autenticada; troca de papel, senha ou desativação → 401; token sem `ver` → 401; único Admin ativo não pode ser rebaixado/desativado (409) | ✅ |
 
 Matriz RBAC (rota → perfis permitidos):
 
@@ -124,7 +125,7 @@ Matriz RBAC (rota → perfis permitidos):
 
 | ID | Requisito | Critério de aceitação | Status |
 |----|-----------|----------------------|--------|
-| RNF-SEG-01 | JWT HS256 com secret ≥ 32 caracteres; fail-fast sem `Jwt__Secret`, `ApiPublica__Token`, `ApiPublica__TokenFeeds` ou `ConnectionStrings__Database` (em Production, obrigatoriamente via ambiente) | Startup quebra com mensagem clara | ✅ |
+| RNF-SEG-01 | JWT HS256 com secret ≥ 32 caracteres; cada requisição autenticada valida `ver` + `Ativo` contra `Usuario` (uma leitura por requisição); fail-fast sem `Jwt__Secret`, `ApiPublica__Token`, `ApiPublica__TokenFeeds` ou `ConnectionStrings__Database` (em Production, obrigatoriamente via ambiente) | Startup quebra com mensagem clara; token revogado ou sem `ver` → 401 | ✅ |
 | RNF-SEG-02 | Rate limiting global + login reforçado | 429 conforme RF-AUT-04 | ✅ |
 | RNF-SEG-03 | Uploads: whitelist de extensão, tamanho, limites multipart explícitos, nome sanitizado em `Content-Disposition` | Header injection impossível | ✅ |
 | RNF-SEG-04 | Path traversal bloqueado no storage | `..` em chave → 400 | ✅ |

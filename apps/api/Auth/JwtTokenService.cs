@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -31,7 +32,8 @@ public class JwtTokenService(JwtOptions options) : IJwtTokenService
             new(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
             new("nome", usuario.Nome),
             new(ClaimTypes.Email, usuario.Email),
-            new(ClaimTypes.Role, usuario.Role.ToString())
+            new(ClaimTypes.Role, usuario.Role.ToString()),
+            new(SessionToken.VersionClaim, usuario.TokenVersion.ToString(CultureInfo.InvariantCulture))
         };
 
         var token = new JwtSecurityToken(

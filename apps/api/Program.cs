@@ -103,6 +103,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Secret))
         };
+        // Revocation: re-checks the user's current TokenVersion and active flag on every authenticated request
+        // (deactivation, role change, password change) — one lookup per request.
+        o.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async ctx =>
+            {
+                var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var id = SessionToken.UserId(ctx.Principal);
+                var session = id is null
+                    ? null
+                    : await db.Usuarios.AsNoTracking()
+                        .Where(u => u.Id == id)
+                        .Select(u => new { u.TokenVersion, u.Ativo })
+                        .FirstOrDefaultAsync(ctx.HttpContext.RequestAborted);
+                if (session is null || !SessionToken.IsCurrent(ctx.Principal, session.TokenVersion, session.Ativo))
+                    ctx.Fail("Session revoked. Sign in again.");
+            }
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddCurrentUser();

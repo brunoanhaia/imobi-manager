@@ -9,6 +9,9 @@ public class Usuario
     public UsuarioRole Role { get; set; } = UsuarioRole.Corretor;
     public bool Ativo { get; set; } = true;
     public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Bumped on deactivation, role change or password change to revoke already issued JWTs.</summary>
+    public int TokenVersion { get; set; }
 }
 
 public class Pessoa

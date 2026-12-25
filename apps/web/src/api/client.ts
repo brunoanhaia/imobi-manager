@@ -1,9 +1,11 @@
 import axios from 'axios';
 
+export const TOKEN_KEY = 'imobi_token';
+
 export const api = axios.create({ baseURL: '/api' });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('imobi_token');
+  const token = localStorage.getItem(TOKEN_KEY);
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -12,9 +14,15 @@ api.interceptors.response.use(
   (r) => r,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('imobi_token');
-      localStorage.removeItem('imobi_user');
-      if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+      // Ignore a 401 for a token that is no longer stored, or for a request sent without a token: a
+      // superseded request (e.g. an older /auth/me or an unauthenticated call finishing after another
+      // tab signed in) must not wipe or redirect the newer session.
+      const failed = String((error.config?.headers as Record<string, unknown> | undefined)?.Authorization ?? '');
+      const current = localStorage.getItem(TOKEN_KEY);
+      if (!current || failed === `Bearer ${current}`) {
+        localStorage.removeItem(TOKEN_KEY);
+        if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   },
