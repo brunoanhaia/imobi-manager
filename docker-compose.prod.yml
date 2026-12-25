@@ -79,6 +79,7 @@ services:
       # Behind an outer TLS proxy before web, set ForwardedHeaders__ForwardLimit=2
       # and add the outer proxy IP via ForwardedHeaders__KnownProxies__1.
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
+      ForwardedHeaders__KnownProxies__1: ${ForwardedHeaders__KnownProxies__1:-}
       ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
       # Initial production admin (only used when the users table is empty).
       # Remove Bootstrap__AdminPassword from .env after the first boot.
@@ -125,7 +126,9 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      # Bound to loopback by default so only a host TLS proxy reaches web;
+      # prevents direct clients from spoofing X-Forwarded-Proto.
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     networks:
       internal:
         ipv4_address: ${WEB_PROXY_IP:-172.28.0.10}
