@@ -20,7 +20,7 @@ function parseId(valor: string): number | null {
   return Number.isSafeInteger(id) && id <= MAX_ID ? id : null;
 }
 
-async function carregarImovel(idBruto: string) {
+function carregarImovel(idBruto: string) {
   const id = parseId(idBruto);
   return id === null ? null : obterImovel(id);
 }
