@@ -1,0 +1,137 @@
+name: Docker Release
+
+on:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Tag da release (ex.: v0.1.0)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Tag ou ref para publicar (ex.: v0.1.0)
+        required: false
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    name: Build & Push (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            context: apps/api
+          - service: web
+            context: apps/web
+          - service: site
+            context: apps/site
+    steps:
+      - name: Resolver ref e versão
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [[ -n "$INPUT_TAG" ]]; then
+            REF="$INPUT_TAG"
+          else
+            REF="$REF_NAME"
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+          IMAGE_PREFIX="${REGISTRY}/${GITHUB_REPOSITORY,,}-${{ matrix.service }}"
+          echo "image=$IMAGE_PREFIX" >> "$GITHUB_OUTPUT"
+
+          if [[ "$REF" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[3]}"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "tags<<EOF"
+              echo "${IMAGE_PREFIX}:${MAJOR}.${MINOR}.${PATCH}"
+              echo "${IMAGE_PREFIX}:${MAJOR}.${MINOR}"
+              echo "${IMAGE_PREFIX}:latest"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            SAFE_REF="${REF//\//-}"
+            echo "is_release=false" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE_PREFIX}:${SAFE_REF}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.version.outputs.ref }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push da imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: ${{ steps.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.ref }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  attach-release-assets:
+    name: Anexar compose e .env.example na release
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: ${{ startsWith(inputs.tag_name || github.ref_name, 'v') && (inputs.tag_name != '' || github.ref_type == 'tag') }}
+    permissions:
+      contents: write
+    steps:
+      - name: Resolver tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ -n "$INPUT_TAG" ]]; then
+            echo "name=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=$REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.name }}
+
+      - name: Upload dos arquivos de instalação
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" docker-compose.prod.yml .env.example --clobber
+          else
+            echo "aviso: release $TAG não encontrada no GitHub; pulando upload dos anexos."
+          fi

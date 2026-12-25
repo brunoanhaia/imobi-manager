@@ -1,0 +1,143 @@
+# Stack completa de PRODUÇÃO usando imagens pré-compiladas do GHCR.
+#
+# Uso básico (sistema interno: PostgreSQL + API + Painel):
+#   cp .env.example .env   # preencha os segredos obrigatórios
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Com site público e/ou MinIO (profiles opcionais):
+#   docker compose -f docker-compose.prod.yml --profile site up -d
+#   docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
+#
+# Atualização de versão:
+#   # ajuste IMOBI_VERSION no .env (ex.: 0.2.0) e rode:
+#   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+#
+# Dica: termine TLS em um reverse proxy na frente das portas WEB_PORT / SITE_PORT
+# (ex.: Caddy, Traefik ou Nginx do host).
+
+name: imobi-manager
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  minio:
+    image: minio/minio:latest
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-imobi}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+    volumes:
+      - miniodata:/data
+    networks:
+      - internal
+
+  api:
+    image: ghcr.io/brunoanhaia/imobi-manager-api:${IMOBI_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      # Segredos obrigatórios (fail-fast na API em Production).
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB:?defina POSTGRES_DB no .env};Username=${POSTGRES_USER:?defina POSTGRES_USER no .env};Password=${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      Jwt__Secret: ${Jwt__Secret:?defina Jwt__Secret no .env}
+      ApiPublica__Token: ${ApiPublica__Token:?defina ApiPublica__Token no .env}
+      ApiPublica__BaseUrl: ${ApiPublica__BaseUrl:-http://localhost:8080}
+      # Seed inicial (defina Seed__Enabled=false se já tiver banco/usuários próprios).
+      Seed__Enabled: ${Seed__Enabled:-true}
+      Seed__AdminPassword: ${Seed__AdminPassword:-}
+      Seed__CorretorPassword: ${Seed__CorretorPassword:-}
+      Seed__FinanceiroPassword: ${Seed__FinanceiroPassword:-}
+      Seed__AdminEmail: ${Seed__AdminEmail:-admin@imobiliaria.local}
+      Seed__CorretorEmail: ${Seed__CorretorEmail:-corretora@imobiliaria.local}
+      Seed__FinanceiroEmail: ${Seed__FinanceiroEmail:-financeiro@imobiliaria.local}
+      # Storage (padrão LocalDisk em volume persistente; mude para Minio com --profile minio).
+      Storage__Provider: ${Storage__Provider:-LocalDisk}
+      Storage__LocalRoot: /app/data/storage
+      Storage__MinioEndpoint: ${Storage__MinioEndpoint:-minio:9000}
+      Storage__MinioAccessKey: ${Storage__MinioAccessKey:-}
+      Storage__MinioSecretKey: ${Storage__MinioSecretKey:-}
+      Storage__MinioBucket: ${Storage__MinioBucket:-imobi}
+      Storage__MinioSecure: ${Storage__MinioSecure:-false}
+      # Integrações opcionais.
+      Smtp__Ativo: ${Smtp__Ativo:-false}
+      Smtp__Host: ${Smtp__Host:-}
+      Smtp__Porta: ${Smtp__Porta:-587}
+      Smtp__Usuario: ${Smtp__Usuario:-}
+      Smtp__Senha: ${Smtp__Senha:-}
+      Smtp__Remetente: ${Smtp__Remetente:-nao-responder@imobiliaria.local}
+      Boletos__Ativo: ${Boletos__Ativo:-false}
+      Boletos__Provedor: ${Boletos__Provedor:-Simulado}
+      Boletos__Endpoint: ${Boletos__Endpoint:-}
+      Boletos__ApiKey: ${Boletos__ApiKey:-}
+      Ocr__Ativo: ${Ocr__Ativo:-false}
+      Ocr__Provedor: ${Ocr__Provedor:-}
+      Ocr__Endpoint: ${Ocr__Endpoint:-}
+      Ocr__ApiKey: ${Ocr__ApiKey:-}
+    volumes:
+      - apidata:/app/data/storage
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - internal
+
+  web:
+    image: ghcr.io/brunoanhaia/imobi-manager-web:${IMOBI_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    networks:
+      - internal
+
+  site:
+    image: ghcr.io/brunoanhaia/imobi-manager-site:${IMOBI_VERSION:-latest}
+    profiles: ["site"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Lidas em runtime pelo servidor Next.js (sem depender de NEXT_PUBLIC_* no build).
+      API_URL: http://api:8080
+      API_TOKEN: ${ApiPublica__Token:?defina ApiPublica__Token no .env}
+      EMPRESA_NOME: ${EMPRESA_NOME:-Imobiliária Horizonte}
+      EMPRESA_TELEFONE: ${EMPRESA_TELEFONE:-(11) 3333-0000}
+      EMPRESA_EMAIL: ${EMPRESA_EMAIL:-contato@horizonteimoveis.com.br}
+    ports:
+      - "${SITE_PORT:-3000}:3000"
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  apidata:
+  miniodata:
+
+networks:
+  internal:

@@ -52,6 +52,29 @@ sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 
 O seed cria também pessoas (2 proprietários, 2 locatários — um sem documentos, para demonstrar o bloqueio — e 1 fiador), 3 imóveis, 8 cláusulas padrão e um contrato ativo com mensalidades (1 paga, 1 atrasada).
 
+### Produção com Docker (imagens GHCR)
+
+As imagens `imobi-manager-api`, `imobi-manager-web` e `imobi-manager-site` são publicadas no **GHCR** pelo workflow [docker-release.yml](.github/workflows/docker-release.yml) automaticamente a cada release criada pelo Release Please (ou manualmente via `workflow_dispatch` / push de tag `v*`). Cada release também anexa `docker-compose.prod.yml` e `.env.example`.
+
+```bash
+# 1. Baixe docker-compose.prod.yml e .env.example da release (ou clone o repo)
+cp .env.example .env
+# preencha POSTGRES_*, Jwt__Secret (min. 32), ApiPublica__Token (min. 16)
+# e Seed__*Password (ou Seed__Enabled=false se usar banco/usuários próprios)
+
+# 2. Sistema interno (PostgreSQL + API + Painel em http://localhost:8080)
+docker compose -f docker-compose.prod.yml up -d
+
+# Opcional: incluir site público (:3000) e/ou MinIO
+docker compose -f docker-compose.prod.yml --profile site up -d
+docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
+
+# Atualizar versão (ajuste IMOBI_VERSION no .env)
+docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+```
+
+O container `web` (Nginx) faz proxy de `/api/` para `http://api:8080` — evitando CORS — e o `site` (Next.js *standalone*) lê `API_URL`, `API_TOKEN` e `EMPRESA_*` em runtime no servidor, sem gravar segredos no bundle do navegador.
+
 ### Produção — fail-fast de segurança
 
 Em `Production`, configure também `Cors__Origens__0` (origem HTTPS do navegador; use `Cors__Origens__1`, ... para mais origens) e `AllowedHosts` (host da API). Atrás de um reverse proxy, adicione o IP dele em `ForwardedHeaders__KnownProxies__0` para que o rate limiting use o IP real do cliente via `X-Forwarded-For`.

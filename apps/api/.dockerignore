@@ -1,0 +1,12 @@
+bin/
+obj/
+tests/
+data/
+.env
+.env.*
+appsettings.Development.json
+*.user
+*.suo
+.git
+Dockerfile
+.dockerignore
