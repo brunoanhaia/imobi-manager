@@ -3,8 +3,6 @@ import Link from 'next/link';
 import { FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
 import { getSiteConfig } from '@/lib/site';
 
-export const revalidate = 60;
-
 export function generateMetadata(): Metadata {
   const { empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
   return {

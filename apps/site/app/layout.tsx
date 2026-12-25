@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { getSiteConfig } from '@/lib/site';
 import './globals.css';
 
+export const dynamic = 'force-dynamic';
+
 export function generateMetadata(): Metadata {
   const { siteUrl, empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
   return {

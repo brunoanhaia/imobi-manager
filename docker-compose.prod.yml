@@ -26,7 +26,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep versioned data under /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -36,7 +37,9 @@ services:
       - internal
 
   minio:
-    image: minio/minio:latest
+    # PGSTY Silo is a drop-in maintained fork of MinIO (community MinIO images
+    # are no longer published); same S3 API, env vars, command and /data layout.
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     profiles: ["minio"]
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -128,7 +131,7 @@ services:
       api:
         condition: service_healthy
     environment:
-      # Server-only runtime vars (read on container startup/revalidation, never baked into the image).
+      # Server-only runtime vars (read on every request, never baked into the image).
       API_INTERNAL_URL: http://api:8080
       API_TOKEN: ${ApiPublica__Token:?set ApiPublica__Token in .env}
       SITE_URL: ${SITE_URL:-${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}}

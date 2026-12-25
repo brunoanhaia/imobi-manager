@@ -4,8 +4,6 @@ import { brl, FINALIDADE_LABEL, fotoUrl, obterImovel, TIPO_LABEL } from '@/lib/a
 import { getSiteConfig } from '@/lib/site';
 import FormContato from './FormContato';
 
-export const revalidate = 60; // ISR: ficha revalida a cada minuto (RF-SITE-01)
-
 type Props = { params: Promise<{ id: string }> };
 
 const MAX_ID = 2_147_483_647;
