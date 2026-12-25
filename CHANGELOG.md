@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.2.1](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.0...imobi-manager-v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **api,ci:** close login throttle race and scope secret placeholder filter ([#16](https://github.com/brunoanhaia/imobi-manager/issues/16)) ([3bf13bd](https://github.com/brunoanhaia/imobi-manager/commit/3bf13bdda242725e9e4cd6df18f888d6d1ed7ddc))
+* **api,site:** scope public API tokens, constant-time compare and redact lead response ([#15](https://github.com/brunoanhaia/imobi-manager/issues/15)) ([#74](https://github.com/brunoanhaia/imobi-manager/issues/74)) ([09e59d6](https://github.com/brunoanhaia/imobi-manager/commit/09e59d6de190ed8831f0c4c44cf6a05e5ef7e911))
+* **api,web:** apply CodeRabbit review findings ([#16](https://github.com/brunoanhaia/imobi-manager/issues/16)) ([0436908](https://github.com/brunoanhaia/imobi-manager/commit/04369088d2a03ffd86be1ebdbc996fe7d61f1136))
+* **api,web:** apply PR [#79](https://github.com/brunoanhaia/imobi-manager/issues/79) review findings ([#16](https://github.com/brunoanhaia/imobi-manager/issues/16)) ([bba047d](https://github.com/brunoanhaia/imobi-manager/commit/bba047d5860c048f4766e1c9be5b0e9361fffd61))
+* **api:** address CodeRabbit security review findings ([0f851c7](https://github.com/brunoanhaia/imobi-manager/commit/0f851c75816e260eb7598d980dc4bf41dd903a2f))
+* **api:** address QA review findings ([f7ce9e6](https://github.com/brunoanhaia/imobi-manager/commit/f7ce9e6186ad45f860a0a4b79c0ccd4a3163e818))
+* **api:** address security review findings ([b8255da](https://github.com/brunoanhaia/imobi-manager/commit/b8255da30d276a0a47add6b3082c4113b7d299a1))
+* **api:** align rebased tests with password policy ([400ff85](https://github.com/brunoanhaia/imobi-manager/commit/400ff8569b4e4f8bcd1342d0842c5a0bb3f50794))
+* **api:** bound login throttle memory ([384b872](https://github.com/brunoanhaia/imobi-manager/commit/384b8727ee3984db2ea7523e93a11fa034dec81f))
+* **api:** default blank Bootstrap/Seed admin name and email values ([5360ef3](https://github.com/brunoanhaia/imobi-manager/commit/5360ef33110d3d82edaa8235755b6df82577af30))
+* **api:** harden HTTP security and request validation ([#28](https://github.com/brunoanhaia/imobi-manager/issues/28)-[#34](https://github.com/brunoanhaia/imobi-manager/issues/34), [#51](https://github.com/brunoanhaia/imobi-manager/issues/51)) ([30d0201](https://github.com/brunoanhaia/imobi-manager/commit/30d02012103baeba531150c2915c23071ed174c1))
+* **api:** scope login lockout to account and client IP ([04f42e9](https://github.com/brunoanhaia/imobi-manager/commit/04f42e9e18b2f9a8eaf7a2c5722085e2db213500))
+* **api:** tighten login throttling and notification claims ([dff119a](https://github.com/brunoanhaia/imobi-manager/commit/dff119a35aba9e96695054caf36191d3448ff9cf))
+* **api:** validate the store before migrating and normalize the bootstrapped admin email ([3f76e9c](https://github.com/brunoanhaia/imobi-manager/commit/3f76e9cc8976dbbec78ee4d5fa7ff2effbd8c325))
+* **auth:** revoke issued JWTs on deactivation, role and password changes ([cb21ca7](https://github.com/brunoanhaia/imobi-manager/commit/cb21ca7241c8dd3bf9ea08fe42e3f63093c6d91c))
+* **dev:** default API script to Development on port 5080 ([ed02020](https://github.com/brunoanhaia/imobi-manager/commit/ed020200661bc7421298f410cdd4ba4b25e2827e))
+* **dev:** export API_TOKEN from dev-site script ([b211047](https://github.com/brunoanhaia/imobi-manager/commit/b211047e58977072cd380a8767a23ea110cda2ff))
+* **infra:** restrict demo seed to dev/testing and bind dev services to loopback ([#35](https://github.com/brunoanhaia/imobi-manager/issues/35)) ([14234f5](https://github.com/brunoanhaia/imobi-manager/commit/14234f5e2fb228cfbdb4d26f4b8384b0a642ccb9))
+* **uploads:** validate magic bytes, strip image metadata and send nosniff ([#18](https://github.com/brunoanhaia/imobi-manager/issues/18)) ([#76](https://github.com/brunoanhaia/imobi-manager/issues/76)) ([896c7cb](https://github.com/brunoanhaia/imobi-manager/commit/896c7cbcad6ed79d6213ca7df77282e6bfaf66dd))
+* **web,api:** harden session validation and document JWT revocation ([#16](https://github.com/brunoanhaia/imobi-manager/issues/16)) ([d7a6809](https://github.com/brunoanhaia/imobi-manager/commit/d7a6809156cc73835605b13a4416735fabbde4fd))
+* **web:** ignore headerless 401 for a newer stored session ([#16](https://github.com/brunoanhaia/imobi-manager/issues/16)) ([614b782](https://github.com/brunoanhaia/imobi-manager/commit/614b782cc39c6242cd5d5da83bc4e68eea288fc3))
+* **web:** validate session on boot and clear query cache on logout ([a00ef27](https://github.com/brunoanhaia/imobi-manager/commit/a00ef2793fb267e3b9afc5352def21789684ed30))
+
 ## [0.2.0](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.1.0...imobi-manager-v0.2.0) (2026-12-24)
 
 
