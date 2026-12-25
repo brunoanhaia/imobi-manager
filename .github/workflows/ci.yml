@@ -91,28 +91,6 @@ jobs:
         run: npm run build
         working-directory: apps/site
 
-      # Runtime env must apply to the first response of the prebuilt standalone app.
-      - name: Runtime config smoke (standalone)
-        working-directory: apps/site
-        run: |
-          cp -r .next/static .next/standalone/.next/static
-          (
-            cd .next/standalone
-            SITE_URL=https://smoke.example.test \
-            EMPRESA_NOME="Imobiliária Smoke" \
-            EMPRESA_TELEFONE="(21) 98888-7777" \
-            PORT=3199 HOSTNAME=127.0.0.1 node server.js &
-            PID=$!
-            trap 'kill "$PID" 2>/dev/null || true' EXIT
-            for _ in $(seq 1 30); do
-              curl -fsS http://127.0.0.1:3199/api/health >/dev/null 2>&1 && break
-              sleep 1
-            done
-            curl -fsS http://127.0.0.1:3199/ | grep -q 'Imobiliária Smoke'
-            curl -fsS http://127.0.0.1:3199/robots.txt | grep -q 'https://smoke.example.test/sitemap.xml'
-            curl -fsS http://127.0.0.1:3199/sitemap.xml | grep -q 'https://smoke.example.test/'
-          )
-
   docker:
     name: Docker build (${{ matrix.service }})
     runs-on: ubuntu-latest
@@ -140,3 +118,29 @@ jobs:
           push: false
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          load: ${{ matrix.service == 'site' }}
+          tags: localhost/imobi-${{ matrix.service }}:ci
+
+      - name: Runtime config smoke (site image)
+        if: matrix.service == 'site'
+        run: |
+          docker run -d --name site-runtime-smoke -p 13099:3000 \
+            -e SITE_URL=https://smoke.example.test \
+            -e EMPRESA_NOME="Imobiliária Smoke" \
+            -e EMPRESA_TELEFONE="(21) 98888-7777" \
+            -e EMPRESA_EMAIL=smoke@example.test \
+            localhost/imobi-site:ci
+          trap 'docker rm -f site-runtime-smoke >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:13099/api/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:13099/ -o /tmp/site-smoke-home.html
+          grep -q 'Imobiliária Smoke' /tmp/site-smoke-home.html
+          grep -q '(21) 98888-7777' /tmp/site-smoke-home.html
+          grep -q 'smoke@example.test' /tmp/site-smoke-home.html
+          grep -q 'https://smoke.example.test' /tmp/site-smoke-home.html
+          curl -fsS http://127.0.0.1:13099/robots.txt -o /tmp/site-smoke-robots.txt
+          grep -q 'https://smoke.example.test/sitemap.xml' /tmp/site-smoke-robots.txt
+          curl -fsS http://127.0.0.1:13099/sitemap.xml -o /tmp/site-smoke-sitemap.xml
+          grep -q 'https://smoke.example.test/' /tmp/site-smoke-sitemap.xml
