@@ -47,8 +47,8 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
     public async Task Deactivation_RevokesIssuedToken_AndReactivationKeepsItRevoked()
     {
         var email = $"deactivated-{Guid.NewGuid():N}@imobi.test";
-        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
-        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123!");
+        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
         Assert.Equal(HttpStatusCode.OK, (await userClient.GetAsync("/api/auth/me")).StatusCode);
 
         var admin = await _api.ClienteAdminAsync();
@@ -62,7 +62,7 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, reativado.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await userClient.GetAsync("/api/auth/me")).StatusCode);
 
-        var relogged = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var relogged = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
         Assert.Equal(HttpStatusCode.OK, (await relogged.GetAsync("/api/auth/me")).StatusCode);
     }
 
@@ -70,7 +70,7 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
     public async Task TokenWithoutVersionClaim_IsRejected()
     {
         var email = $"legacy-{Guid.NewGuid():N}@imobi.test";
-        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123!");
         var client = _api.Client();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", SignedTokenWithoutVersion(id));
@@ -82,8 +82,8 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
     public async Task RoleChange_RevokesIssuedToken_AndNewLoginCarriesNewRole()
     {
         var email = $"role-{Guid.NewGuid():N}@imobi.test";
-        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
-        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123!");
+        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
         var me = await ApiFixture.GetJsonAsync(userClient, "/api/auth/me");
         Assert.Equal("Corretor", me.GetProperty("role").GetString());
 
@@ -94,7 +94,7 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await userClient.GetAsync("/api/auth/me")).StatusCode);
 
-        var relogged = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var relogged = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
         var fresh = await ApiFixture.GetJsonAsync(relogged, "/api/auth/me");
         Assert.Equal("Financeiro", fresh.GetProperty("role").GetString());
     }
@@ -103,22 +103,22 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
     public async Task PasswordChange_RevokesIssuedToken()
     {
         var email = $"password-{Guid.NewGuid():N}@imobi.test";
-        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
-        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123!");
+        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
         Assert.Equal(HttpStatusCode.OK, (await userClient.GetAsync("/api/auth/me")).StatusCode);
 
         var admin = await _api.ClienteAdminAsync();
         var resposta = await admin.PutAsync($"/api/usuarios/{id}/senha",
-            ApiFixture.Json(new { novaSenha = "SenhaNova456" }));
+            ApiFixture.Json(new { novaSenha = "SenhaNova456!" }));
         Assert.Equal(HttpStatusCode.NoContent, resposta.StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await userClient.GetAsync("/api/auth/me")).StatusCode);
 
         var oldPassword = await _api.Client().PostAsync("/api/auth/login",
-            ApiFixture.Json(new { email, senha = "SenhaInicial123" }));
-        Assert.Equal(HttpStatusCode.BadRequest, oldPassword.StatusCode);
+            ApiFixture.Json(new { email, senha = "SenhaInicial123!" }));
+        Assert.Equal(HttpStatusCode.Unauthorized, oldPassword.StatusCode);
 
-        var newPassword = await _api.ClienteAutenticadoAsync(email, "SenhaNova456");
+        var newPassword = await _api.ClienteAutenticadoAsync(email, "SenhaNova456!");
         Assert.Equal(HttpStatusCode.OK, (await newPassword.GetAsync("/api/auth/me")).StatusCode);
     }
 
@@ -126,8 +126,8 @@ public class AuthRevocationTests : IClassFixture<ApiFixture>
     public async Task UpdateWithoutRoleOrActivationChange_KeepsTokenValid()
     {
         var email = $"unchanged-{Guid.NewGuid():N}@imobi.test";
-        var id = await CriarUsuarioAsync(email, "SenhaInicial123");
-        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123");
+        var id = await CriarUsuarioAsync(email, "SenhaInicial123!");
+        var userClient = await _api.ClienteAutenticadoAsync(email, "SenhaInicial123!");
 
         var admin = await _api.ClienteAdminAsync();
         var resposta = await admin.PutAsync($"/api/usuarios/{id}",
