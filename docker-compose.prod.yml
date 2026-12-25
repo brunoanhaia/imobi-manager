@@ -76,8 +76,10 @@ services:
       Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
       AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
       # Defaults to the pinned web proxy IP on the internal network so per-IP rate limiting works.
-      # Behind an outer TLS proxy before web, set ForwardedHeaders__ForwardLimit=2
-      # and add the outer proxy IP via ForwardedHeaders__KnownProxies__1.
+      # Behind an outer TLS proxy before web, that proxy must overwrite both
+      # X-Forwarded-Proto and X-Forwarded-For on every request (never append a
+      # client-supplied chain). Then set ForwardedHeaders__ForwardLimit=2 and add
+      # the outer proxy IP via ForwardedHeaders__KnownProxies__1.
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
       ForwardedHeaders__KnownProxies__1: ${ForwardedHeaders__KnownProxies__1:-}
       ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
@@ -127,7 +129,7 @@ services:
         condition: service_healthy
     ports:
       # Bound to loopback by default so only a host TLS proxy reaches web;
-      # prevents direct clients from spoofing X-Forwarded-Proto.
+      # prevents direct clients from spoofing forwarded headers.
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     networks:
       internal:
@@ -144,6 +146,7 @@ services:
       # Server-only runtime vars (read on every request, never baked into the image).
       API_INTERNAL_URL: http://api:8080
       API_TOKEN: ${ApiPublica__Token:?set ApiPublica__Token in .env}
+      # Set SITE_URL to the deployed public site origin; the fallback is local only.
       SITE_URL: ${SITE_URL:-${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}}
       EMPRESA_NOME: ${EMPRESA_NOME:-${NEXT_PUBLIC_EMPRESA_NOME:-Imobiliária Horizonte}}
       EMPRESA_TELEFONE: ${EMPRESA_TELEFONE:-${NEXT_PUBLIC_EMPRESA_TELEFONE:-(11) 3333-0000}}

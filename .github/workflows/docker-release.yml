@@ -30,6 +30,12 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # Serialize alias eligibility checks and publication per image across
+    # reusable calls, dispatches, and tag pushes. The tag query runs inside this
+    # job, after any earlier holder of the group finishes.
+    concurrency:
+      group: docker-release-${{ github.repository }}-${{ matrix.service }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -93,10 +99,14 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           else
             # Sanitize to valid Docker tag characters ([A-Za-z0-9._-], no leading ./-, max 128).
-            SAFE_REF="$(printf '%s' "$REF" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^[.-]+//; s/-+$//' | cut -c1-128)"
+            # Prefix non-release refs into their own namespace so inputs like `+latest`
+            # or `0.2.3+` cannot sanitize into a floating or exact release tag.
+            SAFE_REF="$(printf '%s' "$REF" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^[.-]+//; s/-+$//')"
             if [[ -z "$SAFE_REF" ]]; then
               SAFE_REF="build-${GITHUB_SHA::12}"
             fi
+            SAFE_REF="ref-${SAFE_REF}"
+            SAFE_REF="${SAFE_REF:0:128}"
             echo "is_release=false" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE_PREFIX}:${SAFE_REF}" >> "$GITHUB_OUTPUT"
           fi
