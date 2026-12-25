@@ -1,8 +1,13 @@
-// Configuração pública do site (empresa + URL canônica). Server e client podem importar.
+// Public site configuration (company + canonical URL). Server and client can import.
 
 const env = (valor: string | undefined): string | undefined => valor?.trim() || undefined;
 
-export const SITE_URL = (env(process.env.NEXT_PUBLIC_SITE_URL) ?? 'http://localhost:5175').replace(/\/+$/, '');
+export const SITE_URL = (() => {
+  const valor = env(process.env.NEXT_PUBLIC_SITE_URL) ?? 'http://localhost:5175';
+  let fim = valor.length;
+  while (fim > 0 && valor[fim - 1] === '/') fim--;
+  return valor.slice(0, fim);
+})();
 
 export const EMPRESA = env(process.env.NEXT_PUBLIC_EMPRESA_NOME) ?? 'Imobiliária Horizonte';
 export const TELEFONE = env(process.env.NEXT_PUBLIC_EMPRESA_TELEFONE) ?? '(11) 3333-0000';

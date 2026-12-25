@@ -12,17 +12,26 @@ const WHATSAPP = `https://wa.me/${TELEFONE_E164.replace(/\D/g, '')}`;
 
 type Props = { params: Promise<{ id: string }> };
 
+const MAX_ID = 2_147_483_647;
+
+function parseId(valor: string): number | null {
+  if (!/^[1-9]\d*$/.test(valor)) return null;
+  const id = Number(valor);
+  return Number.isSafeInteger(id) && id <= MAX_ID ? id : null;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  const imovel = await obterImovel(Number(id));
+  const { id: idBruto } = await params;
+  const id = parseId(idBruto);
+  if (id === null) return { title: 'Imóvel não encontrado' };
+  const imovel = await obterImovel(id);
   if (!imovel) return { title: 'Imóvel não encontrado' };
-  const preco = imovel.valorVenda && imovel.valorAluguel
-    ? `para comprar por ${brl(imovel.valorVenda)} ou alugar por ${brl(imovel.valorAluguel)}/mês`
-    : imovel.valorVenda
-      ? `para comprar por ${brl(imovel.valorVenda)}`
-      : imovel.valorAluguel
-        ? `para alugar por ${brl(imovel.valorAluguel)}/mês`
-        : 'com valores sob consulta';
+  const venda = imovel.valorVenda != null && imovel.valorVenda > 0 ? imovel.valorVenda : null;
+  const aluguel = imovel.valorAluguel != null && imovel.valorAluguel > 0 ? imovel.valorAluguel : null;
+  let preco = 'com valores sob consulta';
+  if (venda !== null && aluguel !== null) preco = `para comprar por ${brl(venda)} ou alugar por ${brl(aluguel)}/mês`;
+  else if (venda !== null) preco = `para comprar por ${brl(venda)}`;
+  else if (aluguel !== null) preco = `para alugar por ${brl(aluguel)}/mês`;
   const descricao = `${TIPO_LABEL[imovel.tipo] ?? imovel.tipo} ${preco} em ${imovel.bairro}, ${imovel.cidade}/${imovel.uf}. ${imovel.descricao}`.slice(0, 160);
   const url = `/imoveis/${imovel.id}`;
   return {
@@ -42,8 +51,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function FichaImovel({ params }: Props) {
-  const { id } = await params;
-  const imovel = await obterImovel(Number(id));
+  const { id: idBruto } = await params;
+  const id = parseId(idBruto);
+  if (id === null) notFound();
+  const imovel = await obterImovel(id);
   if (!imovel) notFound();
 
   const total = (imovel.valorAluguel ?? 0) + imovel.valorCondominio + imovel.valorIptu;
@@ -157,7 +168,7 @@ export default async function FichaImovel({ params }: Props) {
         ) : (
           <>
             <h3>Resumo da venda</h3>
-            <div className="resumo"><span>Preço de venda</span><span><strong>{brl(imovel.valorVenda ?? 0)}</strong></span></div>
+            <div className="resumo"><span>Preço de venda</span><span><strong>{imovel.valorVenda != null && imovel.valorVenda > 0 ? brl(imovel.valorVenda) : 'Consulte'}</strong></span></div>
             <div className="resumo"><span>Condomínio (mensal)</span><span>{brl(imovel.valorCondominio)}</span></div>
             <div className="resumo"><span>IPTU (mensal)</span><span>{brl(imovel.valorIptu)}</span></div>
             <div className="resumo total"><span>Custos mensais aproximados</span><span>{brl(imovel.valorCondominio + imovel.valorIptu)}</span></div>

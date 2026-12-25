@@ -19,29 +19,30 @@ export const metadata: Metadata = {
   },
 };
 
-type Params = Promise<Record<string, string | string[] | undefined>>;
-type Query = Record<string, string | string[] | undefined>;
+type ParamValor = string | string[] | undefined;
+type Params = Promise<Record<string, ParamValor>>;
+type Query = Record<string, ParamValor>;
 
 const TIPOS = new Set(Object.keys(TIPO_LABEL));
 const FINALIDADES = new Set(Object.keys(FINALIDADE_LABEL));
-const MAX_PAGINA = 1_000_000; // evita overflow em Skip((pagina-1)*tamanho) na API
+const MAX_PAGINA = 1_000_000; // avoids overflow in Skip((pagina-1)*tamanho) on the API
 
-function primeiro(valor: string | string[] | undefined): string | undefined {
+function primeiro(valor: ParamValor): string | undefined {
   return Array.isArray(valor) ? valor[0] : valor;
 }
 
-function texto(valor: string | string[] | undefined): string | undefined {
+function texto(valor: ParamValor): string | undefined {
   const v = primeiro(valor)?.trim();
   return v || undefined;
 }
 
-function decimal(valor: string | string[] | undefined): string | undefined {
+function decimal(valor: ParamValor): string | undefined {
   const v = primeiro(valor)?.trim();
   return v && /^\d{1,16}(\.\d{1,2})?$/.test(v) ? v : undefined;
 }
 
 function inteiroPositivo(
-  valor: string | string[] | undefined,
+  valor: ParamValor,
   max = 2_147_483_647
 ): number | undefined {
   const v = primeiro(valor)?.trim();
@@ -50,7 +51,7 @@ function inteiroPositivo(
   return Number.isInteger(n) && n <= max ? n : undefined;
 }
 
-function enumValido(valor: string | string[] | undefined, permitidos: Set<string>): string | undefined {
+function enumValido(valor: ParamValor, permitidos: Set<string>): string | undefined {
   const v = texto(valor);
   return v && permitidos.has(v) ? v : undefined;
 }
@@ -86,11 +87,9 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
     filtros.valorAluguelDe, filtros.valorAluguelAte,
     filtros.valorVendaDe, filtros.valorVendaAte, filtros.quartosMin,
   ].filter(Boolean).length;
-  const titulo = filtros.finalidade === 'venda'
-    ? 'Imóveis para comprar'
-    : filtros.finalidade === 'locacao'
-      ? 'Imóveis para alugar'
-      : 'Imóveis para alugar ou comprar';
+  let titulo = 'Imóveis para alugar ou comprar';
+  if (filtros.finalidade === 'venda') titulo = 'Imóveis para comprar';
+  else if (filtros.finalidade === 'locacao') titulo = 'Imóveis para alugar';
 
   const queryAtual = (novaPagina: number) => {
     const query = new URLSearchParams();
@@ -118,7 +117,7 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
 
       <section className="secao" style={{ paddingTop: 0 }}>
         <div className="container">
-          {/* Form nativo (GET): funciona sem JS; no mobile os filtros começam recolhidos. */}
+          {/* Native GET form: works without JS; on mobile the filters start collapsed. */}
           <form className="filtros" action="/imoveis" method="get">
             <details className="filtros-details">
               <summary>

@@ -2,9 +2,9 @@
 
 import { useEffect } from 'react';
 
-export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorPage({ error, reset }: { readonly error: Error & { readonly digest?: string }; readonly reset: () => void }) {
   useEffect(() => {
-    console.error('[site] erro de renderização', error);
+    console.error('[site] render error', error);
   }, [error]);
 
   return (

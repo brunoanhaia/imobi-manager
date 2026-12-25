@@ -1,4 +1,4 @@
-// Proxy same-origin de leads: valida no servidor do site e encaminha à API pública.
+// Same-origin leads proxy: validates on the site server and forwards to the public API.
 import { NextResponse } from 'next/server';
 import { cabecalhoApiPublica, urlApiPublica } from '@/lib/api';
 import { validarLead } from '@/lib/leads';
@@ -18,8 +18,8 @@ export async function POST(request: Request) {
   let cabecalhos: Record<string, string>;
   try {
     cabecalhos = cabecalhoApiPublica();
-  } catch (erro) {
-    console.error('[site] POST /api/leads: token público ausente', erro);
+  } catch (error_) {
+    console.error('[site] POST /api/leads: missing public token', error_);
     return NextResponse.json(
       { ok: false, erro: 'Serviço indisponível. Tente novamente em instantes.' },
       { status: 503 }
@@ -34,8 +34,8 @@ export async function POST(request: Request) {
       body: JSON.stringify(validacao.lead),
       signal: AbortSignal.timeout(10_000),
     });
-  } catch (erro) {
-    console.error('[site] POST /api/leads: falha ao chamar a API', erro);
+  } catch (error_) {
+    console.error('[site] POST /api/leads: API request failed', error_);
     return NextResponse.json(
       { ok: false, erro: 'Serviço indisponível. Tente novamente em instantes.' },
       { status: 503 }
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
 
   const problema = (await resposta.json().catch(() => null)) as { title?: string; detail?: string } | null;
   const mensagem = problema?.title ?? problema?.detail ?? 'Não foi possível enviar agora. Tente novamente.';
-  console.error(`[site] POST /api/leads: API respondeu ${resposta.status}: ${mensagem}`);
+  console.error(`[site] POST /api/leads: API responded ${resposta.status}: ${mensagem}`);
   const status = resposta.status === 400 || resposta.status === 422 ? 400 : 502;
   return NextResponse.json({ ok: false, erro: mensagem }, { status });
 }

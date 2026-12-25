@@ -14,8 +14,8 @@ export default function FormContato({ imovelId }: Props) {
   const [mensagem, setMensagem] = useState('');
   const [estado, setEstado] = useState<'parado' | 'enviando' | 'ok' | 'erro'>('parado');
   const [erro, setErro] = useState<string | null>(null);
-  // Lock síncrono: o estado do React só atualiza no próximo render, então dois
-  // cliques rápidos enviariam dois leads sem esta guarda.
+  // Synchronous lock: React state only updates on the next render, so two fast
+  // clicks would submit two leads without this guard.
   const enviandoRef = useRef(false);
 
   const onSubmit = async (e: React.FormEvent) => {

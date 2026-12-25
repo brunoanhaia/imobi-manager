@@ -1,4 +1,4 @@
-// Proxy same-origin das fotos públicas: o navegador não recebe o token da API.
+// Same-origin proxy for public photos: the browser never receives the API token.
 import { NextResponse } from 'next/server';
 import { cabecalhoApiPublica, urlApiPublica } from '@/lib/api';
 
@@ -17,8 +17,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   let cabecalhos: Record<string, string>;
   try {
     cabecalhos = cabecalhoApiPublica();
-  } catch (erro) {
-    console.error(`[site] GET /api/fotos/${id}: token público ausente`, erro);
+  } catch (error_) {
+    console.error(`[site] GET /api/fotos/${id}: missing public token`, error_);
     return NextResponse.json({ erro: 'Foto indisponível.' }, { status: 503 });
   }
 
@@ -28,8 +28,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       headers: cabecalhos,
       signal: AbortSignal.timeout(10_000),
     });
-  } catch (erro) {
-    console.error(`[site] GET /api/fotos/${id}: falha ao chamar a API`, erro);
+  } catch (error_) {
+    console.error(`[site] GET /api/fotos/${id}: API request failed`, error_);
     return NextResponse.json({ erro: 'Foto indisponível.' }, { status: 503 });
   }
 
@@ -37,12 +37,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ erro: 'Foto não encontrada.' }, { status: 404 });
   }
   if (!resposta.ok) {
-    console.error(`[site] GET /api/fotos/${id}: API respondeu ${resposta.status}`);
+    console.error(`[site] GET /api/fotos/${id}: API responded ${resposta.status}`);
     return NextResponse.json({ erro: 'Foto indisponível.' }, { status: 502 });
   }
   const contentType = resposta.headers.get('content-type') ?? '';
   if (!contentType.startsWith('image/')) {
-    console.error(`[site] GET /api/fotos/${id}: content-type inesperado "${contentType}"`);
+    console.error(`[site] GET /api/fotos/${id}: unexpected content-type "${contentType}"`);
     return NextResponse.json({ erro: 'Foto indisponível.' }, { status: 502 });
   }
 

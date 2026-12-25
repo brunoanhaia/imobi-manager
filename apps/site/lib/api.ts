@@ -1,9 +1,14 @@
-// Cliente da API pública v1 (RF-APIPUB-01) — o site nunca acessa o banco interno (D6).
-// Uso somente no servidor: o navegador nunca recebe o token; fotos e leads passam
-// pelos Route Handlers do próprio site.
+// Public API v1 client (RF-APIPUB-01) — the site never accesses the internal DB (D6).
+// Server-only: the browser never receives the token; photos and leads go through
+// the site's own Route Handlers.
 import { cache } from 'react';
 
-const BASE = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080').replace(/\/+$/, '');
+const semBarraFinal = (valor: string): string => {
+  let fim = valor.length;
+  while (fim > 0 && valor[fim - 1] === '/') fim--;
+  return valor.slice(0, fim);
+};
+const BASE = semBarraFinal(process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080');
 const TIMEOUT_MS = 8_000;
 
 export class ApiError extends Error {
@@ -15,12 +20,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Token do site (server-only) configurado por ambiente — nunca hardcoded no repositório. */
+/** Site token (server-only) configured per environment — never hardcoded in the repository. */
 export function cabecalhoApiPublica(): Record<string, string> {
   const token = process.env.API_TOKEN?.trim();
   if (!token) {
     throw new ApiError(
-      'API_TOKEN não configurado. Copie .env.example para .env e defina o token da API pública.',
+      'API_TOKEN is not configured. Copy .env.example to .env and set the public API token.',
       503
     );
   }
@@ -31,7 +36,8 @@ export function urlApiPublica(
   caminho: string,
   parametros: Record<string, string | number | undefined> = {}
 ): string {
-  const url = new URL(`${BASE}/api/publica/v1${caminho.startsWith('/') ? caminho : `/${caminho}`}`);
+  const caminhoNormalizado = caminho.startsWith('/') ? caminho : `/${caminho}`;
+  const url = new URL(`${BASE}/api/publica/v1` + caminhoNormalizado);
   for (const [nome, valor] of Object.entries(parametros)) {
     if (valor !== undefined && valor !== '') url.searchParams.set(nome, String(valor));
   }
@@ -114,51 +120,51 @@ async function chamarApi(
       signal: AbortSignal.timeout(TIMEOUT_MS),
       next: { revalidate: 60 },
     });
-  } catch (erro) {
-    console.error(`[site] API pública ${caminho}: falha ao chamar a API`, erro);
-    throw new ApiError('API pública indisponível.', 503);
+  } catch (error_) {
+    console.error(`[site] public API ${caminho}: request failed`, error_);
+    throw new ApiError('Public API unavailable.', 503);
   }
 }
 
 async function lerJson<T>(resposta: Response, contexto: string): Promise<T> {
   try {
     return (await resposta.json()) as T;
-  } catch (erro) {
-    console.error(`[site] ${contexto}: resposta não é JSON`, erro);
-    throw new ApiError('Resposta inválida da API pública.', resposta.status);
+  } catch (error_) {
+    console.error(`[site] ${contexto}: response is not JSON`, error_);
+    throw new ApiError('Invalid public API response.', 502);
   }
 }
 
 export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<ImovelResumo>> {
-  // Sem token configurado (ex.: build de CI) o catálogo degrada para vazio; falhas
-  // reais da API (5xx/rede) NÃO são mascaradas como catálogo vazio.
+  // Without a configured token (e.g. CI build) the catalogue degrades to empty; real
+  // API failures (5xx/network) are NOT masked as an empty catalogue.
   if (!process.env.API_TOKEN?.trim()) {
-    console.warn('[site] API_TOKEN ausente: catálogo vazio (páginas degradam sem consultar a API).');
+    console.warn('[site] API_TOKEN missing: empty catalogue (pages degrade without calling the API).');
     return VAZIO;
   }
   const resposta = await chamarApi('/imoveis', limpar(filtros));
   if (!resposta.ok) {
     const corpo = await resposta.text().catch(() => '');
-    console.error(`[site] listarImoveis: API respondeu ${resposta.status}: ${corpo.slice(0, 300)}`);
-    throw new ApiError('Não foi possível carregar os imóveis.', resposta.status);
+    console.error(`[site] listarImoveis: API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
+    throw new ApiError('Could not load properties.', resposta.status);
   }
   return lerJson<Paged<ImovelResumo>>(resposta, 'listarImoveis');
 }
 
-/** Só 404 vira null; erro de rede, timeout, 401, 429 e 5xx lançam (error.tsx). */
+/** Only 404 maps to null; network errors, timeouts, 401, 429 and 5xx throw (error.tsx). */
 export const obterImovel = cache(async (id: number): Promise<ImovelDetalhe | null> => {
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) return null;
   const resposta = await chamarApi(`/imoveis/${id}`);
   if (resposta.status === 404) return null;
   if (!resposta.ok) {
     const corpo = await resposta.text().catch(() => '');
-    console.error(`[site] obterImovel(${id}): API respondeu ${resposta.status}: ${corpo.slice(0, 300)}`);
-    throw new ApiError('Não foi possível carregar o imóvel.', resposta.status);
+    console.error(`[site] obterImovel(${id}): API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
+    throw new ApiError('Could not load the property.', resposta.status);
   }
   return lerJson<ImovelDetalhe>(resposta, `obterImovel(${id})`);
 });
 
-/** URL pública da foto servida pelo proxy same-origin do site (o token fica no servidor). */
+/** Public photo URL served by the site's same-origin proxy (the token stays on the server). */
 export function fotoUrl(fotoId: number): string {
   return `/api/fotos/${fotoId}`;
 }

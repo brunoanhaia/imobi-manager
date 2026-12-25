@@ -21,9 +21,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
       if (pagina * (resultado.tamanhoPagina || 100) >= resultado.total) break;
     }
-  } catch (erro) {
-    // Um erro da API não derruba o build nem o sitemap das páginas fixas.
-    console.error('[site] sitemap: não foi possível listar imóveis', erro);
+  } catch (error_) {
+    // An API error must not break the build or the sitemap of static pages.
+    console.error('[site] sitemap: could not list properties', error_);
   }
   return entries;
 }
