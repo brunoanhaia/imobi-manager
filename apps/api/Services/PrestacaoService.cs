@@ -56,6 +56,7 @@ public record PrestacaoLinha(
 
 /// <summary>Mensalidade projetada para o relatório.</summary>
 internal record PrestacaoMensalidade(
+    int ContratoId,
     int ImovelId,
     string ImovelCodigo,
     string Endereco,
@@ -84,10 +85,13 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
             ?? throw new NotFoundException("Proprietário não encontrado.");
 
         var mensalidades = await db.Mensalidades.AsNoTracking()
-            .Where(m => m.Competencia == competencia
-                && m.Contrato!.Imovel!.ProprietarioId == proprietarioId)
-            .OrderBy(m => m.Contrato!.ImovelId).ThenBy(m => m.Sequencia)
+            .Where(m => m.Contrato!.Imovel!.ProprietarioId == proprietarioId
+                && (m.Competencia == competencia
+                    || (m.Status == MensalidadeStatus.Pago && m.DataPagamento != null
+                        && m.DataPagamento >= competencia && m.DataPagamento < competencia.AddMonths(1))))
+            .OrderBy(m => m.Contrato!.ImovelId).ThenBy(m => m.ContratoId).ThenBy(m => m.Sequencia)
             .Select(m => new PrestacaoMensalidade(
+                m.ContratoId,
                 m.Contrato!.ImovelId,
                 m.Contrato.Imovel!.Codigo,
                 m.Contrato.Imovel.Logradouro + ", " + m.Contrato.Imovel.Numero,
@@ -103,15 +107,16 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
             .ToListAsync();
 
         var imoveis = mensalidades
-            .GroupBy(m => new { m.ImovelId, m.ImovelCodigo, m.Endereco })
+            .GroupBy(m => new { m.ContratoId, m.ImovelId, m.ImovelCodigo, m.Endereco, m.ContratoNumero, m.Taxa })
             .Select(g => new PrestacaoImovel(
                 g.Key.ImovelCodigo,
                 g.Key.Endereco,
-                g.First().ContratoNumero,
-                g.First().Taxa,
-                g.Where(m => m.Status == MensalidadeStatus.Pago).Select(m => Linha(m, hoje, comMora: false)).ToList(),
+                g.Key.ContratoNumero,
+                g.Key.Taxa,
+                g.Where(m => m.Status == MensalidadeStatus.Pago)
+                    .Select(m => Linha(m, hoje, comMora: false, anterior: m.Competencia != competencia)).ToList(),
                 g.Where(m => m.Status is MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado)
-                    .Select(m => Linha(m, hoje, comMora: true)).ToList()))
+                    .Select(m => Linha(m, hoje, comMora: true, anterior: false)).ToList()))
             .ToList();
 
         var recebidas = mensalidades.Where(m => m.Status == MensalidadeStatus.Pago).ToList();
@@ -150,7 +155,7 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
     private static ParcelComposition Compose(PrestacaoMensalidade m) =>
         FinancialCalculator.Calculate(m.ValorAluguel, m.ValorCondominio, m.ValorIptu, m.ValorPago, m.Taxa);
 
-    private static PrestacaoLinha Linha(PrestacaoMensalidade m, DateOnly hoje, bool comMora)
+    private static PrestacaoLinha Linha(PrestacaoMensalidade m, DateOnly hoje, bool comMora, bool anterior)
     {
         var composition = Compose(m);
         decimal? multa = null, juros = null;
@@ -161,7 +166,7 @@ public class PrestacaoService(AppDbContext db, PrestacaoPdfGenerator pdf)
             juros = jurosM;
         }
         return new PrestacaoLinha(
-            $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}",
+            $"{Formato.NomeMes(m.Competencia.Month)}/{m.Competencia.Year:0000}" + (anterior ? " (competência anterior)" : ""),
             m.Vencimento.ToString("dd/MM/yyyy"),
             composition.Rent,
             composition.CondominiumFee,

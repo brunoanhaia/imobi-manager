@@ -206,14 +206,31 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
         var pessoas = await db.Pessoas.AsNoTracking()
             .Where(p => p.Ativo && (p.Papeis & (PapelPessoa.Locatario | PapelPessoa.Fiador)) != 0)
-            .Include(p => p.Documentos)
+            .Select(p => new { p.Id, p.Nome, p.Papeis })
             .ToListAsync();
+        var ids = pessoas.Select(p => p.Id).ToList();
+
+        // Only approved and valid documents matter for pending items: skip the full history.
+        var aprovados = await db.Documentos.AsNoTracking()
+            .Where(d => ids.Contains(d.PessoaId) &&
+                d.Status == DocumentoStatus.Aprovado &&
+                (d.Validade == null || d.Validade >= hoje))
+            .Select(d => new { d.PessoaId, d.Tipo, d.Validade })
+            .ToListAsync();
+        var porPessoa = aprovados.ToLookup(d => d.PessoaId);
 
         return pessoas
             .Select(p => new
             {
                 Pessoa = p,
-                Pendencias = DocumentoRules.Pendencias(p.Papeis, p.Documentos, hoje)
+                Pendencias = DocumentoRules.Pendencias(p.Papeis, porPessoa[p.Id]
+                    .Select(d => new Documento
+                    {
+                        PessoaId = p.Id,
+                        Tipo = d.Tipo,
+                        Status = DocumentoStatus.Aprovado,
+                        Validade = d.Validade
+                    }).ToList(), hoje)
             })
             .Where(x => x.Pendencias.Count > 0)
             .Select(x => new PendenciaDashboardDto(x.Pessoa.Id, x.Pessoa.Nome, x.Pessoa.Papeis, x.Pendencias))

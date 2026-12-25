@@ -35,7 +35,8 @@ public class GerarMensalidadesTests
     [Fact]
     public void InicioAposDiaVencimento_PrimeiraProporcionalComVencimentoDeslocado()
     {
-        // Início 15/12, vencimento dia 10 → 17 dias de uso (15–31/12), vence em 10/01.
+        // Start 15/12, due day 10 → 17 usage days (15–31/12), first charge due on usage start (15/12),
+        // avoiding collision with the second installment (10/01).
         var contrato = Contrato(new DateOnly(2026, 12, 15), new DateOnly(2027, 12, 14));
 
         var mensalidades = ContratoService.GerarMensalidades(contrato);
@@ -43,7 +44,8 @@ public class GerarMensalidadesTests
         Assert.Equal(13, mensalidades.Count);
         var primeira = mensalidades[0];
         Assert.Equal(new DateOnly(2026, 12, 1), primeira.Competencia);
-        Assert.Equal(new DateOnly(2027, 1, 10), primeira.Vencimento);
+        Assert.Equal(new DateOnly(2026, 12, 15), primeira.Vencimento);
+        Assert.Equal(new DateOnly(2027, 1, 10), mensalidades[1].Vencimento);
         Assert.Equal(2303.23m, primeira.ValorAluguel); // 4200 × 17/31
     }
 
@@ -121,5 +123,33 @@ public class GerarMensalidadesTests
         Assert.All(mensalidades, m => Assert.Equal(570m, m.ValorCondominio + m.ValorIptu));
         Assert.Equal(1, mensalidades[0].Sequencia);
         Assert.Equal(12, mensalidades[^1].Sequencia);
+    }
+
+    [Fact]
+    public void FixedChargesAreProratedInPartialMonths()
+    {
+        var contrato = Contrato(new DateOnly(2026, 12, 15), new DateOnly(2027, 12, 14));
+        contrato.ValorCondominio = 450m;
+        contrato.ValorIptu = 120m;
+
+        var mensalidades = ContratoService.GerarMensalidades(contrato);
+
+        Assert.Equal(13, mensalidades.Count);
+        Assert.Equal(246.77m, mensalidades[0].ValorCondominio); // 450 × 17/31
+        Assert.Equal(65.81m, mensalidades[0].ValorIptu);        // 120 × 17/31
+        Assert.Equal(450m, mensalidades[1].ValorCondominio);
+        Assert.Equal(120m, mensalidades[1].ValorIptu);
+    }
+
+    [Fact]
+    public void StartAfterDueDay_FirstDueDateIsStartDate_NotSameAsSecond()
+    {
+        var contrato = Contrato(new DateOnly(2026, 12, 15), new DateOnly(2027, 12, 14), diaVencimento: 10);
+
+        var mensalidades = ContratoService.GerarMensalidades(contrato);
+
+        Assert.Equal(new DateOnly(2026, 12, 15), mensalidades[0].Vencimento);
+        Assert.Equal(new DateOnly(2027, 1, 10), mensalidades[1].Vencimento);
+        Assert.NotEqual(mensalidades[0].Vencimento, mensalidades[1].Vencimento);
     }
 }

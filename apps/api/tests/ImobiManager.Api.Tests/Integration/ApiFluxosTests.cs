@@ -181,7 +181,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         var items = mensalidades.GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(13, items.Count);
         Assert.Equal(2303.23m, items[0].GetProperty("valorAluguel").GetDecimal()); // 4200 × 17/31
-        Assert.Equal("2027-01-10", items[0].GetProperty("vencimento").GetString());
+        Assert.Equal("2026-12-15", items[0].GetProperty("vencimento").GetString()); // first charge is due on usage start
         Assert.Equal(1896.77m, items[^1].GetProperty("valorAluguel").GetDecimal()); // 4200 × 14/31
         Assert.Equal(12 * 4200m, items.Sum(m => m.GetProperty("valorAluguel").GetDecimal()));
 
@@ -232,7 +232,7 @@ public class ApiFluxosTests : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
         var resultado = await ApiFixture.LerJsonAsync(resposta);
         Assert.Equal("rescindido", resultado.GetProperty("status").GetString());
-        Assert.Equal(7500m, resultado.GetProperty("multaCobrada").GetDecimal()); // 3 × 2500, 10 meses vincendos
+        Assert.Equal(6284.34m, resultado.GetProperty("multaCobrada").GetDecimal()); // 305/364 × 7500 (Lei 8.245/91)
         Assert.True(resultado.GetProperty("mensalidadesCanceladas").GetInt32() >= 10);
 
         var imovel = await ApiFixture.GetJsonAsync(client, "/api/imoveis/1");

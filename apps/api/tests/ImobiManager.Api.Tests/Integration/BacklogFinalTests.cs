@@ -71,7 +71,7 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         Assert.Equal("Simulado", cobranca.GetProperty("provedor").GetString());
         Assert.StartsWith("000201", cobranca.GetProperty("pixCopiaECola").GetString());
         Assert.Contains("SIMULADA-NAO-PAGAVEL", cobranca.GetProperty("pixCopiaECola").GetString());
-        Assert.Equal(3070m, cobranca.GetProperty("valor").GetDecimal());
+        Assert.Equal(3423.05m, cobranca.GetProperty("valor").GetDecimal()); // 3070 + 307 penalty + 46.05 interest
 
         // A baixa marca a cobrança como paga; o estorno devolve.
         await financeiro.PostAsync("/api/mensalidades/2/baixar", ApiFixture.Json(new { formaPagamento = "pix" }));
