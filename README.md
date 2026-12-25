@@ -34,7 +34,7 @@ cd apps/site && npm install && cd ../..
 
 Os scripts carregam o `.env` da raiz e exportam as variáveis no formato do .NET
 (`ConnectionStrings__Database`, `Jwt__Secret`, `ApiPublica__Token`, `ApiPublica__TokenFeeds`, `Seed__*`) e do
-Next.js (`NEXT_PUBLIC_*`, `API_TOKEN`).
+Next.js (`NEXT_PUBLIC_*`, `API_TOKEN`, `API_INTERNAL_URL` server-only).
 
 ### Credenciais do seed (apenas Development/Testing)
 

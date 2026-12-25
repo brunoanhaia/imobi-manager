@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { brl, FINALIDADE_LABEL, fotoUrl, obterImovel, TIPO_LABEL } from '@/lib/api';
+import { EMPRESA, TELEFONE } from '@/lib/site';
 import FormContato from './FormContato';
 
 export const revalidate = 60; // ISR: ficha revalida a cada minuto (RF-SITE-01)
 
-const TELEFONE = process.env.NEXT_PUBLIC_EMPRESA_TELEFONE ?? '(11) 3333-0000';
 const TELEFONE_DIGITOS = TELEFONE.replace(/\D/g, '');
 const TELEFONE_E164 = TELEFONE_DIGITOS.length >= 12 ? `+${TELEFONE_DIGITOS}` : `+55${TELEFONE_DIGITOS}`;
 const WHATSAPP = `https://wa.me/${TELEFONE_E164.replace(/\D/g, '')}`;
@@ -16,14 +16,28 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const imovel = await obterImovel(Number(id));
   if (!imovel) return { title: 'Imóvel não encontrado' };
-  const finalidade = imovel.valorVenda && imovel.valorAluguel
+  const preco = imovel.valorVenda && imovel.valorAluguel
     ? `para comprar por ${brl(imovel.valorVenda)} ou alugar por ${brl(imovel.valorAluguel)}/mês`
     : imovel.valorVenda
       ? `para comprar por ${brl(imovel.valorVenda)}`
-      : `para alugar por ${brl(imovel.valorAluguel ?? 0)}/mês`;
+      : imovel.valorAluguel
+        ? `para alugar por ${brl(imovel.valorAluguel)}/mês`
+        : 'com valores sob consulta';
+  const descricao = `${TIPO_LABEL[imovel.tipo] ?? imovel.tipo} ${preco} em ${imovel.bairro}, ${imovel.cidade}/${imovel.uf}. ${imovel.descricao}`.slice(0, 160);
+  const url = `/imoveis/${imovel.id}`;
   return {
     title: imovel.titulo,
-    description: `${TIPO_LABEL[imovel.tipo] ?? imovel.tipo} ${finalidade} em ${imovel.bairro}, ${imovel.cidade}/${imovel.uf}. ${imovel.descricao.slice(0, 120)}`,
+    description: descricao,
+    alternates: { canonical: url },
+    openGraph: {
+      type: 'website',
+      locale: 'pt_BR',
+      url,
+      siteName: EMPRESA,
+      title: imovel.titulo,
+      description: descricao,
+      images: imovel.fotoIds[0] ? [{ url: fotoUrl(imovel.fotoIds[0]), alt: imovel.titulo }] : undefined,
+    },
   };
 }
 
@@ -48,23 +62,23 @@ export default async function FichaImovel({ params }: Props) {
           </p>
           <h1>{imovel.titulo}</h1>
 
-          {imovel.valorVenda && (
+          {imovel.valorVenda != null && imovel.valorVenda > 0 && (
             <p className="preco">
               {brl(imovel.valorVenda)} <span className="preco-nota">venda</span>
             </p>
           )}
-          {imovel.valorAluguel && (
-            <p className={imovel.valorVenda ? 'preco secundario' : 'preco'}>
+          {imovel.valorAluguel != null && imovel.valorAluguel > 0 && (
+            <p className={imovel.valorVenda != null && imovel.valorVenda > 0 ? 'preco secundario' : 'preco'}>
               {brl(imovel.valorAluguel)}<span style={{ fontSize: 13, color: 'var(--texto-suave)', fontWeight: 500 }}>/mês</span>
-              {imovel.valorVenda && <span className="preco-nota"> · também para alugar</span>}
+              {imovel.valorVenda != null && imovel.valorVenda > 0 && <span className="preco-nota"> · também para alugar</span>}
             </p>
           )}
 
           <p className="encargos">
-            {imovel.valorAluguel
+            {imovel.valorAluguel != null && imovel.valorAluguel > 0
               ? <>+ condomínio {brl(imovel.valorCondominio)} · IPTU {brl(imovel.valorIptu)}</>
               : <>Condomínio mensal {brl(imovel.valorCondominio)} · IPTU {brl(imovel.valorIptu)}</>}
-            {imovel.areaTotal ? ` · ${imovel.areaTotal} m² totais` : ''}
+            {imovel.areaTotal != null && imovel.areaTotal > 0 ? ` · ${imovel.areaTotal} m² totais` : ''}
           </p>
 
           <div className="ficha-acoes">
@@ -118,7 +132,7 @@ export default async function FichaImovel({ params }: Props) {
           <span><strong>{imovel.quartos}</strong> quartos</span>
           <span><strong>{imovel.banheiros}</strong> banheiros</span>
           <span><strong>{imovel.vagas}</strong> vagas</span>
-          {imovel.areaUtil && <span><strong>{imovel.areaUtil}</strong> m² úteis</span>}
+          {imovel.areaUtil != null && imovel.areaUtil > 0 && <span><strong>{imovel.areaUtil}</strong> m² úteis</span>}
         </div>
 
         <div className="descricao">
@@ -127,14 +141,14 @@ export default async function FichaImovel({ params }: Props) {
       </div>
 
       <aside className="lateral" id="interesse">
-        {imovel.valorAluguel ? (
+        {imovel.valorAluguel != null && imovel.valorAluguel > 0 ? (
           <>
             <h3>Resumo mensal</h3>
             <div className="resumo"><span>Aluguel</span><span>{brl(imovel.valorAluguel)}</span></div>
             <div className="resumo"><span>Condomínio</span><span>{brl(imovel.valorCondominio)}</span></div>
             <div className="resumo"><span>IPTU</span><span>{brl(imovel.valorIptu)}</span></div>
             <div className="resumo total"><span>Total mensal</span><span>{brl(total)}</span></div>
-            {imovel.valorVenda && (
+            {imovel.valorVenda != null && imovel.valorVenda > 0 && (
               <div className="resumo" style={{ marginTop: 8 }}>
                 <span>Preço de venda</span><span><strong>{brl(imovel.valorVenda)}</strong></span>
               </div>
@@ -151,7 +165,9 @@ export default async function FichaImovel({ params }: Props) {
         )}
 
         <h3 style={{ marginTop: 24 }}>
-          {imovel.valorVenda && !imovel.valorAluguel ? 'Tenho interesse em comprar' : 'Tenho interesse'}
+          {imovel.valorVenda != null && imovel.valorVenda > 0 && (imovel.valorAluguel == null || imovel.valorAluguel <= 0)
+            ? 'Tenho interesse em comprar'
+            : 'Tenho interesse'}
         </h3>
         <FormContato imovelId={imovel.id} />
       </aside>

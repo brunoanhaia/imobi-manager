@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { enviarLead } from '@/lib/leads';
 
 interface Props {
   imovelId: number;
@@ -13,40 +14,24 @@ export default function FormContato({ imovelId }: Props) {
   const [mensagem, setMensagem] = useState('');
   const [estado, setEstado] = useState<'parado' | 'enviando' | 'ok' | 'erro'>('parado');
   const [erro, setErro] = useState<string | null>(null);
+  // Lock síncrono: o estado do React só atualiza no próximo render, então dois
+  // cliques rápidos enviariam dois leads sem esta guarda.
+  const enviandoRef = useRef(false);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() && !telefone.trim()) {
-      setEstado('erro');
-      setErro('Informe e-mail ou telefone para que possamos retornar.');
-      return;
-    }
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
     setEstado('enviando');
     setErro(null);
-    try {
-      // Route Handler do próprio site: o token da API fica no servidor.
-      const res = await fetch('/api/leads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nome,
-          email: email || undefined,
-          telefone: telefone || undefined,
-          mensagem: mensagem || undefined,
-          imovelId,
-        }),
-      });
-      const resultado = (await res.json().catch(() => ({}))) as { ok?: boolean; erro?: string };
-      if (res.ok && resultado.ok) {
-        setEstado('ok');
-      } else {
-        setEstado('erro');
-        setErro(resultado.erro ?? 'Tente novamente.');
-      }
-    } catch {
-      setEstado('erro');
-      setErro('Serviço indisponível. Tente novamente em instantes.');
+    const resultado = await enviarLead({ nome, email, telefone, mensagem, imovelId });
+    if (resultado.ok) {
+      setEstado('ok');
+      return;
     }
+    enviandoRef.current = false;
+    setEstado('erro');
+    setErro(resultado.erro ?? 'Tente novamente.');
   };
 
   if (estado === 'ok') {
@@ -67,6 +52,7 @@ export default function FormContato({ imovelId }: Props) {
         name="nome"
         autoComplete="name"
         enterKeyHint="next"
+        maxLength={150}
         placeholder="Seu nome"
         value={nome}
         onChange={(e) => setNome(e.target.value)}
@@ -78,6 +64,7 @@ export default function FormContato({ imovelId }: Props) {
         autoComplete="email"
         inputMode="email"
         enterKeyHint="next"
+        maxLength={200}
         placeholder="E-mail"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -89,6 +76,7 @@ export default function FormContato({ imovelId }: Props) {
         autoComplete="tel"
         inputMode="tel"
         enterKeyHint="next"
+        maxLength={30}
         placeholder="Telefone (WhatsApp)"
         value={telefone}
         onChange={(e) => setTelefone(e.target.value)}
@@ -98,6 +86,7 @@ export default function FormContato({ imovelId }: Props) {
         rows={3}
         name="mensagem"
         enterKeyHint="send"
+        maxLength={4000}
         placeholder="Mensagem (opcional): quando quer visitar?"
         value={mensagem}
         onChange={(e) => setMensagem(e.target.value)}

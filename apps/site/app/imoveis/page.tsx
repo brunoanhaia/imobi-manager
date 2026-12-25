@@ -1,35 +1,86 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { brl, FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
+import { FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL, type Filtros } from '@/lib/api';
+import { EMPRESA } from '@/lib/site';
 
-export const metadata = {
+const DESCRICAO = 'Busca de imóveis para locação e venda: filtre por tipo, finalidade, faixa de preço e quartos.';
+
+export const metadata: Metadata = {
   title: 'Imóveis para alugar e comprar',
-  description: 'Busca de imóveis para locação e venda: filtre por tipo, finalidade, faixa de preço e quartos.',
+  description: DESCRICAO,
+  alternates: { canonical: '/imoveis' },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    url: '/imoveis',
+    siteName: EMPRESA,
+    title: 'Imóveis para alugar e comprar',
+    description: DESCRICAO,
+  },
 };
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
+type Query = Record<string, string | string[] | undefined>;
+
+const TIPOS = new Set(Object.keys(TIPO_LABEL));
+const FINALIDADES = new Set(Object.keys(FINALIDADE_LABEL));
+const MAX_PAGINA = 1_000_000; // evita overflow em Skip((pagina-1)*tamanho) na API
+
+function primeiro(valor: string | string[] | undefined): string | undefined {
+  return Array.isArray(valor) ? valor[0] : valor;
+}
 
 function texto(valor: string | string[] | undefined): string | undefined {
-  const v = Array.isArray(valor) ? valor[0] : valor;
-  return v && v.trim() ? v.trim() : undefined;
+  const v = primeiro(valor)?.trim();
+  return v || undefined;
+}
+
+function decimal(valor: string | string[] | undefined): string | undefined {
+  const v = primeiro(valor)?.trim();
+  return v && /^\d{1,16}(\.\d{1,2})?$/.test(v) ? v : undefined;
+}
+
+function inteiroPositivo(
+  valor: string | string[] | undefined,
+  max = 2_147_483_647
+): number | undefined {
+  const v = primeiro(valor)?.trim();
+  if (!v || !/^[1-9]\d*$/.test(v)) return undefined;
+  const n = Number(v);
+  return Number.isInteger(n) && n <= max ? n : undefined;
+}
+
+function enumValido(valor: string | string[] | undefined, permitidos: Set<string>): string | undefined {
+  const v = texto(valor);
+  return v && permitidos.has(v) ? v : undefined;
+}
+
+function lerFiltros(sp: Query): Filtros {
+  return {
+    search: texto(sp.search),
+    tipo: enumValido(sp.tipo, TIPOS),
+    finalidade: enumValido(sp.finalidade, FINALIDADES),
+    valorAluguelDe: decimal(sp.valorAluguelDe),
+    valorAluguelAte: decimal(sp.valorAluguelAte),
+    valorVendaDe: decimal(sp.valorVendaDe),
+    valorVendaAte: decimal(sp.valorVendaAte),
+    quartosMin: inteiroPositivo(sp.quartosMin)?.toString(),
+    pagina: inteiroPositivo(sp.pagina, MAX_PAGINA) ?? 1,
+  };
 }
 
 export default async function Imoveis({ searchParams }: { searchParams: Params }) {
   const sp = await searchParams;
-  const filtros = {
-    search: texto(sp.search),
-    tipo: texto(sp.tipo),
-    finalidade: texto(sp.finalidade),
-    valorAluguelDe: texto(sp.valorAluguelDe),
-    valorAluguelAte: texto(sp.valorAluguelAte),
-    valorVendaDe: texto(sp.valorVendaDe),
-    valorVendaAte: texto(sp.valorVendaAte),
-    quartosMin: texto(sp.quartosMin),
-    pagina: Number(texto(sp.pagina) ?? 1) || 1,
-  };
+  const filtros = lerFiltros(sp);
+  const paginaSolicitada = filtros.pagina ?? 1;
 
-  const resultado = await listarImoveis(filtros);
-  const totalPaginas = Math.max(1, Math.ceil(resultado.total / resultado.tamanhoPagina));
-  const pagina = Math.min(filtros.pagina, totalPaginas);
+  let resultado = await listarImoveis(filtros);
+  const totalPaginas = Math.max(1, Math.ceil(resultado.total / (resultado.tamanhoPagina || 12)));
+  const pagina = Math.min(paginaSolicitada, totalPaginas);
+  if (resultado.total > 0 && pagina !== paginaSolicitada) {
+    resultado = await listarImoveis({ ...filtros, pagina });
+  }
+
   const filtrosAtivos = [
     filtros.search, filtros.tipo, filtros.finalidade,
     filtros.valorAluguelDe, filtros.valorAluguelAte,
@@ -67,9 +118,9 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
 
       <section className="secao" style={{ paddingTop: 0 }}>
         <div className="container">
-          {/* Form nativo (GET): funciona sem JS; no celular os filtros colapsam. */}
+          {/* Form nativo (GET): funciona sem JS; no mobile os filtros começam recolhidos. */}
           <form className="filtros" action="/imoveis" method="get">
-            <details className="filtros-details" open>
+            <details className="filtros-details">
               <summary>
                 Filtros
                 {filtrosAtivos > 0 && <span className="filtros-contador">{filtrosAtivos}</span>}
@@ -97,12 +148,20 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
                   </select>
                 </div>
                 <div>
+                  <label htmlFor="valorAluguelDe">Aluguel de (R$)</label>
+                  <input id="valorAluguelDe" name="valorAluguelDe" type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" defaultValue={filtros.valorAluguelDe ?? ''} />
+                </div>
+                <div>
                   <label htmlFor="valorAluguelAte">Aluguel até (R$)</label>
-                  <input id="valorAluguelAte" name="valorAluguelAte" type="number" inputMode="numeric" min={0} placeholder="5.000" defaultValue={filtros.valorAluguelAte ?? ''} />
+                  <input id="valorAluguelAte" name="valorAluguelAte" type="number" inputMode="decimal" min={0} step="0.01" placeholder="5000" defaultValue={filtros.valorAluguelAte ?? ''} />
+                </div>
+                <div>
+                  <label htmlFor="valorVendaDe">Venda de (R$)</label>
+                  <input id="valorVendaDe" name="valorVendaDe" type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" defaultValue={filtros.valorVendaDe ?? ''} />
                 </div>
                 <div>
                   <label htmlFor="valorVendaAte">Venda até (R$)</label>
-                  <input id="valorVendaAte" name="valorVendaAte" type="number" inputMode="numeric" min={0} placeholder="2.000.000" defaultValue={filtros.valorVendaAte ?? ''} />
+                  <input id="valorVendaAte" name="valorVendaAte" type="number" inputMode="decimal" min={0} step="0.01" placeholder="2000000" defaultValue={filtros.valorVendaAte ?? ''} />
                 </div>
                 <div>
                   <label htmlFor="quartosMin">Quartos (mín.)</label>
@@ -164,7 +223,7 @@ export default async function Imoveis({ searchParams }: { searchParams: Params }
                       <div className="detalhes">
                         <span>{imovel.quartos} quartos</span>
                         <span>{imovel.vagas} vagas</span>
-                        {imovel.areaUtil && <span>{imovel.areaUtil} m²</span>}
+                        {imovel.areaUtil != null && imovel.areaUtil > 0 && <span>{imovel.areaUtil} m²</span>}
                       </div>
                     </div>
                   </Link>
