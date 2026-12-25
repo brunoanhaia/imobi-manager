@@ -105,9 +105,10 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     /// <summary>Anexa fotos ao laudo (mesmas regras das fotos de imóvel).</summary>
     public async Task<List<VistoriaFotoDto>> AdicionarFotosAsync(int vistoriaId, List<IFormFile> arquivos)
     {
-        var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
+        var status = await db.Vistorias.AsNoTracking()
+            .Where(v => v.Id == vistoriaId).Select(v => (VistoriaStatus?)v.Status).FirstOrDefaultAsync()
             ?? throw new NotFoundException("Vistoria não encontrada.");
-        if (vistoria.Status == VistoriaStatus.Realizada)
+        if (status == VistoriaStatus.Realizada)
             throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
         if (arquivos.Count == 0) throw new ValidationException("Nenhuma foto enviada.");
         if (arquivos.Count > MaxFotosPorLote)
@@ -120,6 +121,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.PhotoKinds, TamanhoMaxFotoBytes);
             validados.Add((content, kind, FileSignature.SafeDisplayName(arquivo.FileName)));
         }
+
+        var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
+            ?? throw new NotFoundException("Vistoria não encontrada.");
+        if (vistoria.Status == VistoriaStatus.Realizada)
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
 
         var ordemBase = vistoria.Fotos.Count == 0 ? 0 : vistoria.Fotos.Max(f => f.Ordem) + 1;
         var novas = new List<VistoriaFoto>();
@@ -145,6 +151,12 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             }
 
             await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
+        {
+            // DB trigger closes the race between this upload and RealizarAsync.
+            await storage.DeleteAllQuietlyAsync(savedKeys);
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
         }
         catch
         {

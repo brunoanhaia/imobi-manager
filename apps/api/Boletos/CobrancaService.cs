@@ -173,8 +173,8 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             duplicada.Status = CobrancaStatus.Cancelada;
     }
 
-    /// <summary>Reversing settlement moves the paid charge back to emitted.</summary>
-    public static async Task EstornarAsync(AppDbContext db, int mensalidadeId)
+    /// <summary>Reversing settlement reopens the paid charge, or cancels it when the installment was cancelled.</summary>
+    public static async Task EstornarAsync(AppDbContext db, int mensalidadeId, bool cancelar = false)
     {
         var cobrancas = await db.Cobrancas
             .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Paga)
@@ -182,7 +182,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             .ToListAsync();
         if (cobrancas.Count == 0) return;
 
-        cobrancas[0].Status = CobrancaStatus.Emitida;
+        cobrancas[0].Status = cancelar ? CobrancaStatus.Cancelada : CobrancaStatus.Emitida;
         cobrancas[0].PagaEm = null;
         foreach (var duplicada in cobrancas.Skip(1))
         {

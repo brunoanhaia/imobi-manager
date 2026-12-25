@@ -112,7 +112,7 @@ loga um aviso de que não há usuários.
 
 ### Database upgrade — unique indexes
 
-Migrations `PessoaCpfCnpjUnique` and `VistoriaContratoTipoUnique` create unique indexes on `pessoas("CpfCnpj")` (filtered by `IS NOT NULL`) and `vistorias("ContratoId", "Tipo")`. If legacy rows contain duplicates, the migration aborts with a message listing them (rollback) — fix/merge the duplicate rows and restart. Pre-check:
+Migrations `PessoaCpfCnpjUnique` and `VistoriaContratoTipoUnique` create unique indexes on `pessoas("CpfCnpj")` (filtered by `IS NOT NULL`) and `vistorias("ContratoId", "Tipo")`. `VistoriaFotosTrigger` adds a trigger rejecting photo inserts for realized vistorias (the app still returns 409). If legacy rows contain duplicates, the migration aborts with a duplicate-group count (rollback) — fix/merge the duplicate rows and restart. Pre-check:
 
 ```sql
 SELECT "CpfCnpj", count(*) FROM pessoas WHERE "CpfCnpj" IS NOT NULL GROUP BY 1 HAVING count(*) > 1;

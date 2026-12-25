@@ -11,19 +11,18 @@ namespace ImobiManager.Api.Data.Migrations
         {
             migrationBuilder.Sql("""
                 DO $$
-                DECLARE duplicados text;
+                DECLARE duplicados integer;
                 BEGIN
-                    SELECT string_agg("CpfCnpj" || ' (' || total || 'x)', ', ' ORDER BY "CpfCnpj")
-                    INTO duplicados
+                    SELECT count(*) INTO duplicados
                     FROM (
-                        SELECT "CpfCnpj", count(*) AS total
+                        SELECT 1
                         FROM pessoas
                         WHERE "CpfCnpj" IS NOT NULL
                         GROUP BY "CpfCnpj"
                         HAVING count(*) > 1
                     ) d;
-                    IF duplicados IS NOT NULL THEN
-                        RAISE EXCEPTION 'Cannot create unique CPF/CNPJ index: duplicate values in pessoas: %', duplicados;
+                    IF duplicados > 0 THEN
+                        RAISE EXCEPTION 'Cannot create unique CPF/CNPJ index: % duplicate value group(s) in pessoas', duplicados;
                     END IF;
                 END $$;
                 """);

@@ -111,8 +111,11 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
 
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
         var rescisao = m.Contrato!.DataEncerramentoEfetiva;
-        var contratoRescindido = rescisao.HasValue && rescisao.Value < m.Vencimento;
-        m.Status = contratoRescindido
+        var competenciaRescisao = rescisao.HasValue
+            ? new DateOnly(rescisao.Value.Year, rescisao.Value.Month, 1)
+            : (DateOnly?)null;
+        var mensalidadeCancelada = competenciaRescisao.HasValue && m.Competencia > competenciaRescisao.Value;
+        m.Status = mensalidadeCancelada
             ? MensalidadeStatus.Cancelada
             : m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
         m.DataPagamento = null;
@@ -120,10 +123,17 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         m.FormaPagamento = null;
         m.BaixadoPorId = null;
         var estorno = $"Estornado em {hoje:dd/MM/yyyy}.";
-        m.Observacao = string.IsNullOrWhiteSpace(m.Observacao) ? estorno : $"{m.Observacao} {estorno}";
+        if (string.IsNullOrWhiteSpace(m.Observacao))
+            m.Observacao = estorno;
+        else
+        {
+            var maxPrefixo = 500 - estorno.Length - 1; // matches Mensalidade.Observacao varchar(500)
+            var prefixo = m.Observacao.Length > maxPrefixo ? m.Observacao[..maxPrefixo].TrimEnd() : m.Observacao;
+            m.Observacao = $"{prefixo} {estorno}";
+        }
 
-        // B2 — estorno devolve as cobranças ao estado emitida.
-        await CobrancaService.EstornarAsync(db, id);
+        // B2 — estorno devolve as cobranças ao estado emitida (ou cancela quando a mensalidade foi cancelada).
+        await CobrancaService.EstornarAsync(db, id, mensalidadeCancelada);
 
         await db.SaveChangesAsync();
         return ToDto(m);
