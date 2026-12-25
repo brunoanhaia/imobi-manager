@@ -23,28 +23,53 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
 
         var receitaPrevista = await db.Mensalidades
             .Where(m => m.Competencia == compAtual &&
-                (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado))
+                (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado ||
+                 m.Status == MensalidadeStatus.Pago))
             .SumAsync(m => m.ValorAluguel + m.ValorCondominio + m.ValorIptu);
 
-        var aVencer = await db.Mensalidades
+        var aVencerQuery = db.Mensalidades.AsNoTracking()
             .Where(m => m.Status == MensalidadeStatus.Pendente &&
-                m.Vencimento >= hoje && m.Vencimento <= limiteVencimento)
-            .ToListAsync();
-        var vencidas = await db.Mensalidades
-            .Where(m => (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado) &&
-                m.Vencimento < hoje)
-            .ToListAsync();
+                m.Vencimento >= hoje && m.Vencimento <= limiteVencimento);
+        var aVencer = await aVencerQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                Total = g.Sum(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m
+            })
+            .FirstOrDefaultAsync();
+        var aVencerCount = aVencer?.Count ?? 0;
+        var aVencerTotal = aVencer?.Total ?? 0m;
 
+        var vencidasQuery = db.Mensalidades.AsNoTracking()
+            .Where(m => (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado) &&
+                m.Vencimento < hoje);
+        var vencidas = await vencidasQuery
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Count = g.Count(),
+                Total = g.Sum(m => (decimal?)(m.ValorAluguel + m.ValorCondominio + m.ValorIptu)) ?? 0m
+            })
+            .FirstOrDefaultAsync();
+        var vencidasCount = vencidas?.Count ?? 0;
+        var vencidasTotal = vencidas?.Total ?? 0m;
+
+        // Both indicators use cash basis (payment month), bounded by [start, next month).
+        var fimMesExcl = compAtual.AddMonths(1);
         var arrecadadoMes = await db.Mensalidades
             .Where(m => m.Status == MensalidadeStatus.Pago &&
-                m.DataPagamento != null && m.DataPagamento >= compAtual)
-            .SumAsync(m => m.ValorPago ?? 0);
+                m.DataPagamento != null && m.DataPagamento >= compAtual && m.DataPagamento < fimMesExcl)
+            .SumAsync(m => (decimal?)(m.ValorPago ?? 0m)) ?? 0m;
 
-        var arrecadacao6 = await db.Mensalidades
-            .Where(m => m.Status == MensalidadeStatus.Pago && m.Competencia >= compInicial)
-            .GroupBy(m => m.Competencia)
-            .Select(g => new { Competencia = g.Key, Total = g.Sum(x => x.ValorPago ?? 0m) })
-            .ToDictionaryAsync(x => x.Competencia, x => x.Total);
+        var arrecadacao6Raw = await db.Mensalidades
+            .Where(m => m.Status == MensalidadeStatus.Pago &&
+                m.DataPagamento != null && m.DataPagamento >= compInicial && m.DataPagamento < fimMesExcl)
+            .GroupBy(m => new { m.DataPagamento!.Value.Year, m.DataPagamento!.Value.Month })
+            .Select(g => new { g.Key.Year, g.Key.Month, Total = g.Sum(x => x.ValorPago ?? 0m) })
+            .ToListAsync();
+        var arrecadacao6 = arrecadacao6Raw
+            .ToDictionary(x => new DateOnly(x.Year, x.Month, 1), x => x.Total);
 
         var arrecadacaoMeses = Enumerable.Range(0, 6)
             .Select(i =>
@@ -109,10 +134,10 @@ public class DashboardService(AppDbContext db, DocumentoService documentoService
             contratosAtivos,
             await leads.ContarNovosAsync(),
             receitaPrevista,
-            aVencer.Count,
-            aVencer.Sum(m => m.ValorTotal),
-            vencidas.Count,
-            vencidas.Sum(m => m.ValorTotal),
+            aVencerCount,
+            aVencerTotal,
+            vencidasCount,
+            vencidasTotal,
             arrecadadoMes,
             proximasMensalidades,
             contratosAExpirar,

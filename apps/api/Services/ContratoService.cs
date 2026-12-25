@@ -183,20 +183,20 @@ public class ContratoService(
     }
 
     /// <summary>
-    /// RF-CONT-07: multa compensatória = aluguel × mínimo(meses vincendos, aluguéis de multa).
-    /// Encerramento natural (data efetiva ≥ fim) ou sem meses vincendos → 0.
+    /// RF-CONT-07: penalty proportional to remaining contract time
+    /// (Lei 8.245/91, art. 4º): rent × penalty rents × remaining days ÷ total days.
+    /// Natural termination (effective date ≥ end) → 0.
     /// </summary>
     internal static decimal CalcularMultaRescisoria(Contrato contrato, DateOnly dataEfetiva)
     {
         if (dataEfetiva >= contrato.DataFim) return 0;
 
-        // Meses vincendos a partir da competência seguinte à data efetiva.
-        var competenciaEfetiva = new DateOnly(dataEfetiva.Year, dataEfetiva.Month, 1);
-        var ultimaCompetencia = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
-        var mesesVincendos = ((ultimaCompetencia.Year - competenciaEfetiva.Year) * 12)
-            + (ultimaCompetencia.Month - competenciaEfetiva.Month);
-        var alugueisMulta = Math.Min(Math.Max(mesesVincendos, 0), contrato.MultaRescisoriaAluguais);
-        return Math.Round(contrato.ValorAluguel * alugueisMulta, 2, MidpointRounding.AwayFromZero);
+        var diasTotais = contrato.DataFim.DayNumber - contrato.DataInicio.DayNumber;
+        var diasRestantes = contrato.DataFim.DayNumber - dataEfetiva.DayNumber;
+        if (diasTotais <= 0 || diasRestantes <= 0) return 0;
+
+        var multaCheia = contrato.ValorAluguel * contrato.MultaRescisoriaAluguais;
+        return Math.Round(multaCheia * diasRestantes / diasTotais, 2, MidpointRounding.AwayFromZero);
     }
 
     // ------------------------------------------------------------------ ciclo de vida
@@ -221,16 +221,22 @@ public class ContratoService(
         var rescisao = dto.DataEfetiva < contrato.DataFim;
         var multa = CalcularMultaRescisoria(contrato, dto.DataEfetiva);
 
+        var competenciaEfetiva = new DateOnly(dto.DataEfetiva.Year, dto.DataEfetiva.Month, 1);
         var canceladas = 0;
+        var canceladasIds = new List<int>();
         foreach (var m in contrato.Mensalidades)
         {
             if ((m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado)
-                && m.Vencimento > dto.DataEfetiva)
+                && m.Competencia > competenciaEfetiva)
             {
                 m.Status = MensalidadeStatus.Cancelada;
                 canceladas++;
+                canceladasIds.Add(m.Id);
             }
         }
+
+        if (canceladasIds.Count > 0)
+            await CancelarCobrancasEmitidasAsync(canceladasIds);
 
         contrato.Status = rescisao ? ContratoStatus.Rescindido : ContratoStatus.Encerrado;
         contrato.EncerradoEm = DateTime.UtcNow;
@@ -257,36 +263,77 @@ public class ContratoService(
             throw new ValidationException("A nova data final deve ser posterior à vigência atual.");
         if (dto.NovaDataFim > AddMonthsClamped(contrato.DataInicio, 240))
             throw new ValidationException("O prazo máximo do contrato é de 240 meses.");
+        if (dto.NovoValorAluguel is <= 0)
+            throw new ValidationException("O novo valor do aluguel deve ser maior que zero.");
 
-        var limiteAtual = new DateOnly(contrato.DataFim.Year, contrato.DataFim.Month, 1);
-        var novoLimite = new DateOnly(dto.NovaDataFim.Year, dto.NovaDataFim.Month, 1);
+        var dataFimAnterior = contrato.DataFim;
+        var valorAnterior = contrato.ValorAluguel;
+        var novoValor = dto.NovoValorAluguel ?? valorAnterior;
+        var inicioRenovacao = dataFimAnterior.AddDays(1);
         var seq = contrato.Mensalidades.Count == 0 ? 0 : contrato.Mensalidades.Max(m => m.Sequencia);
+        var ultimaCompetencia = new DateOnly(dto.NovaDataFim.Year, dto.NovaDataFim.Month, 1);
+        var existentesIds = new List<int>();
 
-        for (var comp = limiteAtual.AddMonths(1); comp <= novoLimite; comp = comp.AddMonths(1))
+        for (var comp = new DateOnly(inicioRenovacao.Year, inicioRenovacao.Month, 1);
+             comp <= ultimaCompetencia; comp = comp.AddMonths(1))
         {
-            var dia = Math.Min(contrato.DiaVencimento, DateTime.DaysInMonth(comp.Year, comp.Month));
+            var diasNoMes = DateTime.DaysInMonth(comp.Year, comp.Month);
+            var primeiroDia = new DateOnly(comp.Year, comp.Month, 1);
+            var ultimoDia = new DateOnly(comp.Year, comp.Month, diasNoMes);
+            var de = inicioRenovacao > primeiroDia ? inicioRenovacao : primeiroDia;
+            var ate = dto.NovaDataFim < ultimoDia ? dto.NovaDataFim : ultimoDia;
+            var dias = ate.DayNumber - de.DayNumber + 1;
+            var cheio = dias == diasNoMes;
+
+            var aluguel = cheio ? novoValor : Proporcional(novoValor, dias, diasNoMes);
+            var condominio = cheio ? contrato.ValorCondominio : Proporcional(contrato.ValorCondominio, dias, diasNoMes);
+            var iptu = cheio ? contrato.ValorIptu : Proporcional(contrato.ValorIptu, dias, diasNoMes);
+
+            var existente = contrato.Mensalidades.FirstOrDefault(m => m.Competencia == comp);
+            if (existente is not null)
+            {
+                if (existente.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
+                    throw new ConflictException(
+                        $"A mensalidade de {comp:MM/yyyy} já foi baixada; não é possível incorporar os dias restantes da renovação.");
+                existente.ValorAluguel += aluguel;
+                existente.ValorCondominio += condominio;
+                existente.ValorIptu += iptu;
+                existentesIds.Add(existente.Id);
+                continue;
+            }
+
+            var dia = Math.Min(contrato.DiaVencimento, diasNoMes);
+            var vencimento = new DateOnly(comp.Year, comp.Month, dia);
+            if (comp == ultimaCompetencia && dto.NovaDataFim.Day < diasNoMes && vencimento > dto.NovaDataFim)
+                vencimento = dto.NovaDataFim;
+
             contrato.Mensalidades.Add(new Mensalidade
             {
                 Competencia = comp,
-                Vencimento = new DateOnly(comp.Year, comp.Month, dia),
-                ValorAluguel = contrato.ValorAluguel,
-                ValorCondominio = contrato.ValorCondominio,
-                ValorIptu = contrato.ValorIptu,
+                Vencimento = vencimento,
+                ValorAluguel = aluguel,
+                ValorCondominio = condominio,
+                ValorIptu = iptu,
                 Sequencia = ++seq,
                 Status = MensalidadeStatus.Pendente
             });
         }
 
-        if (dto.NovoValorAluguel is > 0)
+        await CancelarCobrancasEmitidasAsync(existentesIds);
+
+        if (novoValor != valorAnterior)
         {
-            contrato.ValorAluguel = dto.NovoValorAluguel.Value;
-            var baseCompetencia = limiteAtual.AddMonths(1);
-            foreach (var m in contrato.Mensalidades.Where(m =>
-                m.Competencia >= baseCompetencia &&
-                (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado)))
+            contrato.ValorAluguel = novoValor;
+            db.Reajustes.Add(new Reajuste
             {
-                m.ValorAluguel = dto.NovoValorAluguel.Value;
-            }
+                ContratoId = id,
+                Competencia = new DateOnly(inicioRenovacao.Year, inicioRenovacao.Month, 1),
+                Indice = contrato.IndiceReajuste,
+                Percentual = Math.Round((novoValor / valorAnterior - 1m) * 100m, 2, MidpointRounding.AwayFromZero),
+                ValorAnterior = valorAnterior,
+                ValorNovo = novoValor,
+                AplicadoPorId = currentUser.Id
+            });
         }
 
         contrato.DataFim = dto.NovaDataFim;
@@ -304,8 +351,8 @@ public class ContratoService(
             ?? throw new NotFoundException("Contrato não encontrado.");
         if (contrato.Status != ContratoStatus.Ativo)
             throw new ConflictException("Apenas contratos ativos podem ser reajustados.");
-        if (dto.Percentual is <= 0 or > 50)
-            throw new ValidationException("O percentual de reajuste deve estar entre 0,01% e 50%.");
+        if (dto.Percentual is < 0.01m or > 50m || Math.Round(dto.Percentual, 2) != dto.Percentual)
+            throw new ValidationException("O percentual de reajuste deve estar entre 0,01% e 50%, com até 2 casas decimais.");
 
         var competencia = new DateOnly(dto.Competencia.Year, dto.Competencia.Month, 1);
         var inicio = new DateOnly(contrato.DataInicio.Year, contrato.DataInicio.Month, 1);
@@ -314,6 +361,11 @@ public class ContratoService(
             throw new ValidationException("A competência do reajuste deve ser posterior ao início do contrato.");
         if (competencia > fim)
             throw new ValidationException("A competência do reajuste deve estar dentro da vigência.");
+        if (MesesEntre(inicio, competencia) < 12)
+            throw new ValidationException("O reajuste respeita a periodicidade mínima de 12 meses (Lei 10.192/2001).");
+        var ultimoReajuste = contrato.Reajustes.OrderByDescending(r => r.Competencia).FirstOrDefault();
+        if (ultimoReajuste is not null && MesesEntre(ultimoReajuste.Competencia, competencia) < 12)
+            throw new ValidationException("O reajuste respeita a periodicidade mínima de 12 meses (Lei 10.192/2001).");
         if (contrato.Reajustes.Any(r => r.Competencia >= competencia))
             throw new ConflictException("Já existe reajuste aplicado a partir desta competência.");
         if (contrato.Mensalidades.Any(m => m.Competencia == competencia &&
@@ -325,13 +377,19 @@ public class ContratoService(
         contrato.ValorAluguel = novoValor;
 
         var atualizadas = 0;
+        var atualizadasIds = new List<int>();
         foreach (var m in contrato.Mensalidades.Where(m =>
             m.Competencia >= competencia &&
             (m.Status == MensalidadeStatus.Pendente || m.Status == MensalidadeStatus.Atrasado)))
         {
-            m.ValorAluguel = novoValor;
+            // Preserve the pro-rata for partial competences (start/end mid-month).
+            m.ValorAluguel = Math.Round(m.ValorAluguel * novoValor / anterior, 2, MidpointRounding.AwayFromZero);
             atualizadas++;
+            atualizadasIds.Add(m.Id);
         }
+
+        if (atualizadasIds.Count > 0)
+            await CancelarCobrancasEmitidasAsync(atualizadasIds);
 
         db.Reajustes.Add(new Reajuste
         {
@@ -346,6 +404,16 @@ public class ContratoService(
 
         await db.SaveChangesAsync();
         return new ReajusteResultadoDto(anterior, novoValor, atualizadas);
+    }
+
+    private async Task CancelarCobrancasEmitidasAsync(List<int> mensalidadeIds)
+    {
+        if (mensalidadeIds.Count == 0) return;
+        var cobrancas = await db.Cobrancas
+            .Where(c => mensalidadeIds.Contains(c.MensalidadeId) && c.Status == CobrancaStatus.Emitida)
+            .ToListAsync();
+        foreach (var c in cobrancas)
+            c.Status = CobrancaStatus.Cancelada;
     }
 
     /// <summary>RF-CONT-05: PDF do contrato (QuestPDF).</summary>
@@ -413,41 +481,30 @@ public class ContratoService(
 
         for (var comp = primeiraCompetencia; comp <= ultimaCompetencia; comp = comp.AddMonths(1))
         {
-            var dia = Math.Min(contrato.DiaVencimento, DateTime.DaysInMonth(comp.Year, comp.Month));
-            var vencimento = new DateOnly(comp.Year, comp.Month, dia);
-            var aluguel = contrato.ValorAluguel;
             var diasNoMes = DateTime.DaysInMonth(comp.Year, comp.Month);
+            var primeiroDia = new DateOnly(comp.Year, comp.Month, 1);
+            var ultimoDia = new DateOnly(comp.Year, comp.Month, diasNoMes);
+            var de = contrato.DataInicio > primeiroDia ? contrato.DataInicio : primeiroDia;
+            var ate = contrato.DataFim < ultimoDia ? contrato.DataFim : ultimoDia;
+            var dias = ate.DayNumber - de.DayNumber + 1;
+            var cheio = dias == diasNoMes;
 
-            if (comp == primeiraCompetencia && comp == ultimaCompetencia)
-            {
-                // Contrato inteiro dentro de um único mês: proporcional início→fim.
-                var dias = contrato.DataFim.DayNumber - contrato.DataInicio.DayNumber + 1;
-                aluguel = Math.Round(contrato.ValorAluguel * dias / diasNoMes, 2, MidpointRounding.AwayFromZero);
-            }
-            else if (comp == primeiraCompetencia && contrato.DataInicio.Day > 1)
-            {
-                var diasDeUso = diasNoMes - contrato.DataInicio.Day + 1;
-                aluguel = Math.Round(contrato.ValorAluguel * diasDeUso / diasNoMes, 2, MidpointRounding.AwayFromZero);
-                // Início após o dia de vencimento: a 1ª cobrança desloca para o mês seguinte.
-                if (contrato.DataInicio.Day > contrato.DiaVencimento)
-                    vencimento = vencimento.AddMonths(1);
-            }
-            else if (comp == ultimaCompetencia && contrato.DataFim.Day < diasNoMes)
-            {
-                var diasDeUso = contrato.DataFim.Day;
-                aluguel = Math.Round(contrato.ValorAluguel * diasDeUso / diasNoMes, 2, MidpointRounding.AwayFromZero);
-                // Vencimento do mês posterior ao encerramento: cobra na data efetiva do fim.
-                if (vencimento > contrato.DataFim)
-                    vencimento = contrato.DataFim;
-            }
+            var dia = Math.Min(contrato.DiaVencimento, diasNoMes);
+            var vencimento = new DateOnly(comp.Year, comp.Month, dia);
+            // Start after the due day: the first charge is due on the usage start date
+            // (never on the same day as the second installment, which is due next month).
+            if (comp == primeiraCompetencia && vencimento < contrato.DataInicio)
+                vencimento = contrato.DataInicio;
+            if (comp == ultimaCompetencia && contrato.DataFim.Day < diasNoMes && vencimento > contrato.DataFim)
+                vencimento = contrato.DataFim;
 
             mensalidades.Add(new Mensalidade
             {
                 Competencia = comp,
                 Vencimento = vencimento,
-                ValorAluguel = aluguel,
-                ValorCondominio = contrato.ValorCondominio,
-                ValorIptu = contrato.ValorIptu,
+                ValorAluguel = cheio ? contrato.ValorAluguel : Proporcional(contrato.ValorAluguel, dias, diasNoMes),
+                ValorCondominio = cheio ? contrato.ValorCondominio : Proporcional(contrato.ValorCondominio, dias, diasNoMes),
+                ValorIptu = cheio ? contrato.ValorIptu : Proporcional(contrato.ValorIptu, dias, diasNoMes),
                 Sequencia = seq++,
                 Status = MensalidadeStatus.Pendente
             });
@@ -455,6 +512,12 @@ public class ContratoService(
 
         return mensalidades;
     }
+
+    private static decimal Proporcional(decimal valor, int dias, int diasNoMes) =>
+        Math.Round(valor * dias / diasNoMes, 2, MidpointRounding.AwayFromZero);
+
+    private static int MesesEntre(DateOnly inicio, DateOnly fim) =>
+        ((fim.Year - inicio.Year) * 12) + (fim.Month - inicio.Month);
 
     /// <summary>RF-CONT-05: composição do texto consolidado de cláusulas (formato "## nª — TÍTULO").</summary>
     internal static string ComporClausulas(CreateContratoDto dto, Imovel imovel, IReadOnlyList<Clausula> biblioteca)

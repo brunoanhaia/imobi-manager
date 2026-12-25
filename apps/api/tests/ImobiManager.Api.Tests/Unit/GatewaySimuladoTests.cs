@@ -37,20 +37,42 @@ public class GatewaySimuladoTests
 
         Assert.StartsWith("000201", pix);            // prefixo EMV padrão de PIX
         Assert.Contains("SIMULADA-NAO-PAGAVEL", pix); // marca clara de simulação
-        Assert.Contains("3070.00", pix);              // valor embutido
+        Assert.Contains("003070.00", pix);            // numeric padding for the amount
         Assert.True(pix.Length > 80);
     }
 
     [Fact]
-    public void ViaBoletoRetornaLinhaEViaPixRetornaCodigo()
+    public void BoletoAndPix_DoNotOverflowForLargeAmounts()
+    {
+        var dados = Dados with { Valor = 50_000_000m };
+
+        var linha = GatewaySimulado.LinhaDigitavel(dados);
+        var pix = GatewaySimulado.PixCopiaECola(dados);
+
+        Assert.Equal(47, linha.Replace(".", "").Replace(" ", "").Length);
+        Assert.Contains("50000000.00", pix);
+    }
+
+    [Fact]
+    public void DifferentInstallmentsWithSameAmount_ProduceDifferentCodes()
+    {
+        var a = Dados with { CobrancaId = 10, Valor = 1000m };
+        var b = Dados with { CobrancaId = 11, Valor = 1000m };
+
+        Assert.NotEqual(GatewaySimulado.LinhaDigitavel(a), GatewaySimulado.LinhaDigitavel(b));
+        Assert.NotEqual(GatewaySimulado.PixCopiaECola(a), GatewaySimulado.PixCopiaECola(b));
+    }
+
+    [Fact]
+    public async Task ViaBoletoRetornaLinhaEViaPixRetornaCodigo()
     {
         var gateway = new GatewaySimulado();
 
-        var boleto = gateway.EmitirAsync(Dados, Domain.CobrancaVia.Boleto).Result;
+        var boleto = await gateway.EmitirAsync(Dados, Domain.CobrancaVia.Boleto);
         Assert.NotNull(boleto.LinhaDigitavel);
         Assert.Null(boleto.PixCopiaECola);
 
-        var pix = gateway.EmitirAsync(Dados, Domain.CobrancaVia.Pix).Result;
+        var pix = await gateway.EmitirAsync(Dados, Domain.CobrancaVia.Pix);
         Assert.Null(pix.LinhaDigitavel);
         Assert.NotNull(pix.PixCopiaECola);
     }

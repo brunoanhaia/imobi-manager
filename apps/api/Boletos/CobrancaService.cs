@@ -46,8 +46,7 @@ public class GatewaySimulado : IBoletoGateway
     /// <summary>47 posições numéricas, determinísticas por cobrança (formato visual de boleto).</summary>
     internal static string LinhaDigitavel(CobrancaDados dados)
     {
-        var random = new Random(dados.CobrancaId * 7919 + (int)(dados.Valor * 100));
-        var digitos = new string(Enumerable.Range(0, 47).Select(_ => random.Next(10).ToString()[0]).ToArray());
+        var digitos = new string(Digitos(dados, "boleto", 47).Select(d => (char)('0' + d)).ToArray());
         return $"{digitos[..5]}.{digitos[5..10]} {digitos[10..15]}.{digitos[15..21]} " +
                $"{digitos[21..26]}.{digitos[26..32]} {digitos[32..47]}";
     }
@@ -55,10 +54,19 @@ public class GatewaySimulado : IBoletoGateway
     /// <summary>Código PIX copia-e-cola plausível (prefixo EMV real "000201") com sufixo simulado.</summary>
     internal static string PixCopiaECola(CobrancaDados dados)
     {
-        var random = new Random(dados.CobrancaId * 104729 + (int)(dados.Valor * 100));
-        var corpo = new string(Enumerable.Range(0, 66).Select(_ => (char)('0' + random.Next(10))).ToArray());
-        var valor = dados.Valor.ToString("0.00").Replace(",", ".");
-        return $"00020126SIMULADA-NAO-PAGAVEL{valor:000000000}6304{corpo}";
+        var corpo = new string(Digitos(dados, "pix", 66).Select(d => (char)('0' + d)).ToArray());
+        var valor = dados.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        return $"00020126SIMULADA-NAO-PAGAVEL{valor.PadLeft(9, '0')}6304{corpo}";
+    }
+
+    private static IEnumerable<int> Digitos(CobrancaDados dados, string tag, int quantidade)
+    {
+        var baseKey = $"{tag}:{dados.CobrancaId}:{dados.Valor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}:{dados.Vencimento:yyyy-MM-dd}:{dados.PagadorNome}";
+        var bytes = new List<byte>();
+        for (var bloco = 0; bytes.Count < quantidade; bloco++)
+            bytes.AddRange(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes($"{baseKey}:{bloco}")));
+        return bytes.Take(quantidade).Select(b => b % 10);
     }
 }
 
@@ -74,6 +82,8 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
 
         if (mensalidade.Status is not (MensalidadeStatus.Pendente or MensalidadeStatus.Atrasado))
             throw new ConflictException("Cobrança só pode ser emitida para mensalidade pendente ou atrasada.");
+        if (!Enum.IsDefined(via))
+            throw new ValidationException("Via de cobrança inválida.");
 
         var opcoes = opts.Value;
         IBoletoGateway gateway = opcoes.Provedor.Equals("Simulado", StringComparison.OrdinalIgnoreCase)
@@ -81,7 +91,21 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             : throw new AppException(501,
                 $"Provedor de cobrança '{opcoes.Provedor}' ainda não integrado — a ativação aguarda credenciais/configuração.");
 
-        var simulada = !opcoes.Ativo;
+        var simulada = !opcoes.Ativo || gateway is GatewaySimulado;
+        var valor = mensalidade.ValorTotal;
+        if (mensalidade.Status == MensalidadeStatus.Atrasado)
+        {
+            var (_, multa, juros) = Mora.Calcular(mensalidade.Vencimento, mensalidade.ValorTotal,
+                DateOnly.FromDateTime(DateTime.UtcNow));
+            valor += multa + juros;
+        }
+
+        // Re-emission cancels still-open charges for the same installment.
+        var anteriores = await db.Cobrancas
+            .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
+            .ToListAsync();
+        foreach (var anterior in anteriores)
+            anterior.Status = CobrancaStatus.Cancelada;
 
         var cobranca = new Cobranca
         {
@@ -89,7 +113,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             Via = via,
             Status = CobrancaStatus.Emitida,
             Vencimento = mensalidade.Vencimento,
-            Valor = mensalidade.ValorTotal,
+            Valor = valor,
             Provedor = gateway.Provedor,
             Simulada = simulada,
             Observacao = simulada
@@ -98,16 +122,29 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
             EmitidaPorId = currentUser.Id,
         };
 
-        var (linha, pix) = await gateway.EmitirAsync(
-            new CobrancaDados(cobranca.Id, cobranca.Valor, cobranca.Vencimento,
-                mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—"),
-            via);
-        cobranca.LinhaDigitavel = linha;
-        cobranca.PixCopiaECola = pix;
-
+        // Persist before emitting so the gateway receives the real ID (distinct numbers per charge).
         db.Cobrancas.Add(cobranca);
         await db.SaveChangesAsync();
-        return cobranca;
+
+        try
+        {
+            var (linha, pix) = await gateway.EmitirAsync(
+                new CobrancaDados(cobranca.Id, cobranca.Valor, cobranca.Vencimento,
+                    mensalidade.Contrato!.Partes.FirstOrDefault(p => p.Papel == PartePapel.Locatario)?.Pessoa?.Nome ?? "—"),
+                via);
+            cobranca.LinhaDigitavel = linha;
+            cobranca.PixCopiaECola = pix;
+            await db.SaveChangesAsync();
+            return cobranca;
+        }
+        catch
+        {
+            db.Cobrancas.Remove(cobranca);
+            foreach (var anterior in anteriores)
+                anterior.Status = CobrancaStatus.Emitida;
+            await db.SaveChangesAsync();
+            throw;
+        }
     }
 
     public async Task<List<Cobranca>> ListarPorMensalidadeAsync(int mensalidadeId)
@@ -126,24 +163,31 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
     {
         var cobrancas = await db.Cobrancas
             .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Emitida)
+            .OrderByDescending(c => c.CriadoEm).ThenByDescending(c => c.Id)
             .ToListAsync();
-        foreach (var cobranca in cobrancas)
-        {
-            cobranca.Status = CobrancaStatus.Paga;
-            cobranca.PagaEm = DateTime.UtcNow;
-        }
+        if (cobrancas.Count == 0) return;
+
+        cobrancas[0].Status = CobrancaStatus.Paga;
+        cobrancas[0].PagaEm = DateTime.UtcNow;
+        foreach (var duplicada in cobrancas.Skip(1))
+            duplicada.Status = CobrancaStatus.Cancelada;
     }
 
-    /// <summary>Estorno da baixa devolve as cobranças ao estado emitida.</summary>
+    /// <summary>Reversing settlement moves the paid charge back to emitted.</summary>
     public static async Task EstornarAsync(AppDbContext db, int mensalidadeId)
     {
         var cobrancas = await db.Cobrancas
             .Where(c => c.MensalidadeId == mensalidadeId && c.Status == CobrancaStatus.Paga)
+            .OrderByDescending(c => c.PagaEm).ThenByDescending(c => c.Id)
             .ToListAsync();
-        foreach (var cobranca in cobrancas)
+        if (cobrancas.Count == 0) return;
+
+        cobrancas[0].Status = CobrancaStatus.Emitida;
+        cobrancas[0].PagaEm = null;
+        foreach (var duplicada in cobrancas.Skip(1))
         {
-            cobranca.Status = CobrancaStatus.Emitida;
-            cobranca.PagaEm = null;
+            duplicada.Status = CobrancaStatus.Cancelada;
+            duplicada.PagaEm = null;
         }
     }
 }

@@ -20,20 +20,20 @@ public class CalcularMultaTests
     {
         var contrato = Contrato(2500m, 3);
 
-        // Desocupação em 03/12/2026: competências vincendas jan/2027–out/2027 = 10 meses → limita em 3.
+        // Termination on 03/12/2026: 305 of 364 remaining days (Lei 8.245/91, art. 4º).
         var multa = ContratoService.CalcularMultaRescisoria(contrato, new DateOnly(2026, 12, 3));
 
-        Assert.Equal(7500m, multa);
+        Assert.Equal(6284.34m, multa);
     }
 
     [Fact]
-    public void UmMesRestanteComMultaDe3_CobraApenasUmAluguel()
+    public void UmMesRestanteComMultaDe3_CobraProporcionalAosDiasRestantes()
     {
         var contrato = Contrato(2500m, 3);
 
         var multa = ContratoService.CalcularMultaRescisoria(contrato, new DateOnly(2027, 9, 15));
 
-        Assert.Equal(2500m, multa); // apenas out/2027 vincendo
+        Assert.Equal(391.48m, multa); // 19/364 remaining days × 7500
     }
 
     [Fact]
@@ -47,26 +47,23 @@ public class CalcularMultaTests
     }
 
     [Fact]
-    public void DesocupacaoNoUltimoMes_SemMesesVincendos_SemMulta()
+    public void DesocupacaoNoUltimoMes_CobraProporcionalAosDiasRestantes()
     {
         var contrato = Contrato(2500m, 3);
 
-        // 20/09/2027: competência vincenda apenas out/2027? Não — out/2027 é a própria última competência.
-        // A regra conta competências SEGUINTES à efetiva até a última: set → out = 1 mês.
         var multa = ContratoService.CalcularMultaRescisoria(contrato, new DateOnly(2027, 9, 20));
 
-        Assert.Equal(2500m, multa);
+        Assert.Equal(288.46m, multa); // 14/364 × 7500
     }
 
     [Fact]
-    public void MesDeDesocupacaoIgualAoMesDoFim_SemMesesVincendos()
+    public void MesDeDesocupacaoIgualAoMesDoFim_CobraProporcionalAosDiasRestantes()
     {
         var contrato = Contrato(2500m, 3);
 
-        // Desocupa em outubro/2027, mês da última competência: 0 meses vincendos.
         var multa = ContratoService.CalcularMultaRescisoria(contrato, new DateOnly(2027, 10, 1));
 
-        Assert.Equal(0m, multa);
+        Assert.Equal(61.81m, multa); // 3/364 × 7500
     }
 
     [Fact]
