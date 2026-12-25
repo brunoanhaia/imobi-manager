@@ -9,8 +9,10 @@
 #   docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
 #
 # Updating versions:
-#   # update IMOBI_VERSION in .env (e.g. 0.2.2) and run:
+#   # update IMOBI_VERSION in .env (e.g. 0.2.2) and keep the same profiles:
 #   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+#   # (with optional profiles, pass e.g. --profile site --profile minio to both
+#   #  commands, or persist COMPOSE_PROFILES=site,minio in .env)
 #
 # Tip: terminate TLS at a reverse proxy in front of WEB_PORT / SITE_PORT
 # (e.g. Caddy, Traefik, or host Nginx).
@@ -74,7 +76,10 @@ services:
       Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
       AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
       # Defaults to the pinned web proxy IP on the internal network so per-IP rate limiting works.
+      # Behind an outer TLS proxy before web, set ForwardedHeaders__ForwardLimit=2
+      # and add the outer proxy IP via ForwardedHeaders__KnownProxies__1.
       ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
+      ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
       # Initial production admin (only used when the users table is empty).
       # Remove Bootstrap__AdminPassword from .env after the first boot.
       Bootstrap__AdminEmail: ${Bootstrap__AdminEmail:-admin@imobiliaria.local}

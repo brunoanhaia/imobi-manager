@@ -46,6 +46,7 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag_name }}
           REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [[ -n "$INPUT_TAG" ]]; then
             REF="$INPUT_TAG"
@@ -61,16 +62,34 @@ jobs:
             MAJOR="${BASH_REMATCH[2]}"
             MINOR="${BASH_REMATCH[3]}"
             PATCH="${BASH_REMATCH[4]}"
+            VERSION="${MAJOR}.${MINOR}.${PATCH}"
             echo "is_release=true" >> "$GITHUB_OUTPUT"
+
+            # Query existing release tags so floating aliases never regress on older releases.
+            ALL_VERSIONS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags" --jq '.[].ref' \
+              | sed -nE 's|^refs/tags/(imobi-manager-)?v?([0-9]+\.[0-9]+\.[0-9]+)$|\2|p' \
+              | sort -u -V || true)"
+            ALL_VERSIONS="$(printf '%s\n%s\n' "$ALL_VERSIONS" "$VERSION" | sed '/^$/d' | sort -u -V)"
+            HIGHEST_OVERALL="$(printf '%s\n' "$ALL_VERSIONS" | tail -n1)"
+            HIGHEST_IN_MINOR="$(printf '%s\n' "$ALL_VERSIONS" | grep -E "^${MAJOR}\.${MINOR}\.[0-9]+$" | tail -n1)"
+
             {
               echo "tags<<EOF"
-              echo "${IMAGE_PREFIX}:${MAJOR}.${MINOR}.${PATCH}"
-              echo "${IMAGE_PREFIX}:${MAJOR}.${MINOR}"
-              echo "${IMAGE_PREFIX}:latest"
+              echo "${IMAGE_PREFIX}:${VERSION}"
+              if [[ "$VERSION" == "$HIGHEST_IN_MINOR" ]]; then
+                echo "${IMAGE_PREFIX}:${MAJOR}.${MINOR}"
+              fi
+              if [[ "$VERSION" == "$HIGHEST_OVERALL" ]]; then
+                echo "${IMAGE_PREFIX}:latest"
+              fi
               echo "EOF"
             } >> "$GITHUB_OUTPUT"
           else
-            SAFE_REF="${REF//\//-}"
+            # Sanitize to valid Docker tag characters ([A-Za-z0-9._-], no leading ./-, max 128).
+            SAFE_REF="$(printf '%s' "$REF" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^[.-]+//; s/-+$//' | cut -c1-128)"
+            if [[ -z "$SAFE_REF" ]]; then
+              SAFE_REF="build-${GITHUB_SHA::12}"
+            fi
             echo "is_release=false" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE_PREFIX}:${SAFE_REF}" >> "$GITHUB_OUTPUT"
           fi

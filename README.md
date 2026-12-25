@@ -72,13 +72,16 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml --profile site up -d
 docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
 
-# Update version (adjust IMOBI_VERSION in .env)
+# Update version (adjust IMOBI_VERSION in .env; keep any enabled profiles in both
+# pull and up, or set COMPOSE_PROFILES=site / COMPOSE_PROFILES=site,minio in .env)
 docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+# Example with profiles:
+docker compose -f docker-compose.prod.yml --profile site pull && docker compose -f docker-compose.prod.yml --profile site up -d
 ```
 
-The `web` container runs **unprivileged Nginx** (port `8080`, pinned to `172.28.0.10` on the internal Docker network so the API's `ForwardedHeaders__KnownProxies__0` preserves real client IPs for per-IP rate limiting) and proxies `/api/` to `http://api:8080` — avoiding CORS. The `site` container (Next.js *standalone*) reads `API_INTERNAL_URL`, `API_TOKEN`, `SITE_URL`, and `EMPRESA_*` at runtime on every request (changes apply on the first response, no rebuild needed) without exposing tokens to the browser; public API fetches keep their `revalidate` cache (60s, sitemap 3600s).
+The `web` container runs **unprivileged Nginx** (port `8080`, pinned to `172.28.0.10` on the internal Docker network so the API's `ForwardedHeaders__KnownProxies__0` preserves real client IPs for per-IP rate limiting) and proxies `/api/` to `http://api:8080` — avoiding CORS. If you place an outer TLS-terminating reverse proxy in front of `web`, set `ForwardedHeaders__ForwardLimit=2` (and configure the outer proxy IP in `ForwardedHeaders__KnownProxies__1`) so the API unwraps both hops to the real client IP; Nginx preserves incoming `Host` (including port) and `http`/`https` `X-Forwarded-Proto`. The `site` container (Next.js *standalone*) reads `API_INTERNAL_URL`, `API_TOKEN`, `SITE_URL`, and `EMPRESA_*` at runtime on every request (changes apply on the first response, no rebuild needed) without exposing tokens to the browser; public API fetches keep their `revalidate` cache (60s, sitemap 3600s).
 
-The optional `minio` profile uses [PGSTY Silo](https://github.com/pgsty/silo) (`docker.io/pgsty/silo`, release tag pinned by digest), a maintained drop-in fork of MinIO — same S3 API, `MINIO_*` env vars and `/data` volume — because community MinIO images are no longer published. Storage still uses the MinIO S3 client/config; set `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` (8+ chars) for the container and matching `Storage__MinioAccessKey`/`Storage__MinioSecretKey` with `Storage__Provider=Minio`.
+The optional `minio` profile uses [PGSTY Silo](https://github.com/pgsty/silo) (`docker.io/pgsty/silo`, release tag pinned by digest), a maintained drop-in fork of MinIO — same S3 API, `MINIO_*` env vars and `/data` volume — because community MinIO images are no longer published. Storage still uses the MinIO S3 client/config; set `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` (8+ chars) for the container, matching `Storage__MinioAccessKey`/`Storage__MinioSecretKey`, `Storage__Provider=Minio`, and override `Storage__MinioEndpoint=minio:9000` (`.env.example` sets `localhost:9000` for host-based development, which would override the compose fallback).
 
 ### Produção — fail-fast de segurança
 
