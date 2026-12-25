@@ -88,6 +88,8 @@ services:
       Bootstrap__AdminEmail: ${Bootstrap__AdminEmail:-admin@imobiliaria.local}
       Bootstrap__AdminPassword: ${Bootstrap__AdminPassword:-}
       # Storage (defaults to LocalDisk on a persistent volume; switch to Minio with --profile minio).
+      # Existing deployments with uploads: do not flip Storage__Provider live — stop API
+      # writes, retain both volumes, copy and verify objects before reopening traffic.
       Storage__Provider: ${Storage__Provider:-LocalDisk}
       Storage__LocalRoot: /app/data/storage
       Storage__MinioEndpoint: ${Storage__MinioEndpoint:-minio:9000}
@@ -154,7 +156,9 @@ services:
       EMPRESA_CRECI: ${EMPRESA_CRECI:-${NEXT_PUBLIC_EMPRESA_CRECI:-}}
       EMPRESA_CNPJ: ${EMPRESA_CNPJ:-${NEXT_PUBLIC_EMPRESA_CNPJ:-}}
     ports:
-      - "${SITE_PORT:-3000}:3000"
+      # Bound to loopback by default so the lead-submission form is only served
+      # through a host TLS-terminating reverse proxy.
+      - "${SITE_BIND_ADDRESS:-127.0.0.1}:${SITE_PORT:-3000}:3000"
     networks:
       - internal
 

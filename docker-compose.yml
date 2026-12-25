@@ -14,6 +14,8 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       # PostgreSQL 18+ images keep versioned data under /var/lib/postgresql.
+      # Existing pgdata volumes created under /var/lib/postgresql/data: inspect the
+      # active data dir and take a verified backup before recreating this service.
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-imobi} -d ${POSTGRES_DB:-imobi_manager}"]
