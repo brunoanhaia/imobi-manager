@@ -54,13 +54,15 @@ O seed cria também pessoas (2 proprietários, 2 locatários — um sem document
 
 ### Production with Docker (GHCR images)
 
-The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch` / pushing a `v*` tag). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
+The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch` / pushing an `imobi-manager-v*` or `v*` tag). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
 
 ```bash
 # 1. Download docker-compose.prod.yml and .env.example from the release (or clone the repo)
 cp .env.example .env
-# fill in POSTGRES_*, Jwt__Secret (min 32 chars), ApiPublica__Token (min 16 chars),
-# and Seed__*Password (or set Seed__Enabled=false if using an existing DB/users)
+# Fill in POSTGRES_*, Jwt__Secret (min 32 chars), ApiPublica__Token (min 16),
+# ApiPublica__TokenFeeds (distinct from ApiPublica__Token, min 16),
+# Cors__Origens__0 (HTTPS origin), AllowedHosts (include ;api;127.0.0.1;localhost),
+# and Bootstrap__AdminPassword (first boot only; remove it afterwards).
 
 # 2. Internal system (PostgreSQL + API + Admin Panel at http://localhost:8080)
 docker compose -f docker-compose.prod.yml up -d
@@ -73,7 +75,7 @@ docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
 docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
 ```
 
-The `web` (Nginx) container proxies `/api/` to `http://api:8080` — avoiding CORS — and `site` (Next.js *standalone*) reads `API_URL`, `API_TOKEN`, and `EMPRESA_*` at runtime on the server without baking secrets into the browser bundle.
+The `web` (Nginx) container proxies `/api/` to `http://api:8080` — avoiding CORS — and `site` (Next.js *standalone*) reads `API_INTERNAL_URL` and `API_TOKEN` at runtime on the server without exposing tokens to the browser.
 
 ### Produção — fail-fast de segurança
 

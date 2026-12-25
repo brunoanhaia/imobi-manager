@@ -142,8 +142,6 @@ public static class DbInitializer
 
     private static async Task SeedAsync(AppDbContext db, IFileStorage storage, IConfiguration configuration)
     {
-        if (!configuration.GetValue("Seed:Enabled", true)) return;
-
         // Idempotente: só popula na primeira execução.
         if (await db.Usuarios.AnyAsync()) return;
 
