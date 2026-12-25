@@ -113,6 +113,38 @@ public class LoginThrottleTests
     }
 
     [Fact]
+    public void InFlightAttempt_AfterReset_StartsFreshState()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        var key = LoginThrottle.Key("user@example.com", "203.0.113.10");
+
+        Assert.True(throttle.TryBeginAttempt(key, now));
+        throttle.Reset(key);
+        Assert.Equal(1, throttle.RegisterFailure(key, now));
+        Assert.False(throttle.IsLocked(key, now));
+    }
+
+    [Fact]
+    public void BurstOfAttempts_StopsAtThreshold()
+    {
+        var throttle = new LoginThrottle();
+        var now = DateTimeOffset.UtcNow;
+        var key = LoginThrottle.Key("user@example.com", "203.0.113.10");
+        var begun = 0;
+
+        Parallel.For(0, 20, _ =>
+        {
+            if (!throttle.TryBeginAttempt(key, now)) return;
+            Interlocked.Increment(ref begun);
+            throttle.RegisterFailure(key, now);
+        });
+
+        Assert.Equal(LoginThrottle.MaxFailedAttempts, begun);
+        Assert.True(throttle.IsLocked(key, now));
+    }
+
+    [Fact]
     public void ExpiryPrune_RetainsActiveLockout()
     {
         var throttle = new LoginThrottle();

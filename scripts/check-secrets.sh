@@ -39,8 +39,23 @@ if [[ -n "$secret_locations" ]]; then
 fi
 
 # 3. Connection strings with a nonempty password within its own parameter.
+has_real_password() {
+  local match value
+  while IFS= read -r match; do
+    value="${match#*=}"
+    [[ "$value" != "***" ]] && return 0
+  done < <(printf '%s\n' "$1" | grep -oE '([Pp]assword|[Pp]wd)=([^;"]*)' || true)
+  return 1
+}
+
 conn_raw=$(scan_git_grep -nIE "\"(Database|ConnectionString|ConnectionStrings)\"[[:space:]]*:[[:space:]]*\"[^\"]*([Pp]assword|[Pp]wd)=([^;\"[:space:]][^;\"]*|'[^']+'|\\\\?\"[^\"]+\\\\?\")")
-conn_matches=$(printf '%s\n' "$conn_raw" | grep -vE '[Pp](assword|wd)=\*\*\*($|[;"])' | cut -d: -f1,2 || true)
+conn_matches=$(printf '%s\n' "$conn_raw" | while IFS= read -r hit; do
+  [[ -z "$hit" ]] && continue
+  content="${hit#*:*:}"
+  if has_real_password "$content"; then
+    printf '%s\n' "$hit" | cut -d: -f1,2
+  fi
+done || true)
 if [[ -n "$conn_matches" ]]; then
   echo "error: connection string with embedded password found:" >&2
   echo "$conn_matches" >&2

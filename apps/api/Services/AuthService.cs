@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Data;
 using System.Net;
 using System.Net.Mail;
@@ -20,23 +19,35 @@ public class AuthService(AppDbContext db, IJwtTokenService jwt, LoginThrottle th
     {
         var email = UsuarioService.ValidarEmail(request.Email);
         var key = LoginThrottle.Key(email, clientIp);
-        // Check before BCrypt so a blocked (account + IP) pair costs no password hash work.
-        if (throttle.IsLocked(key, DateTimeOffset.UtcNow))
+        // Reserve an in-flight slot before BCrypt: concurrent attempts for the same (account + IP)
+        // cannot all pass the lockout guard before the fifth failure is registered.
+        if (!throttle.TryBeginAttempt(key, DateTimeOffset.UtcNow))
             throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
 
-        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
-        var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
-        if (usuario is null || !passwordValid || !usuario.Ativo)
+        var completed = false;
+        try
         {
-            var attempts = throttle.RegisterFailure(key, DateTimeOffset.UtcNow);
-            if (attempts >= LoginThrottle.MaxFailedAttempts)
-                throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
-            throw new UnauthorizedException("E-mail ou senha inválidos.");
-        }
+            var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
+            var passwordValid = BCrypt.Net.BCrypt.Verify(request.Senha ?? string.Empty, usuario?.SenhaHash ?? DummyPasswordHash);
+            if (usuario is null || !passwordValid || !usuario.Ativo)
+            {
+                completed = true;
+                var attempts = throttle.RegisterFailure(key, DateTimeOffset.UtcNow);
+                if (attempts >= LoginThrottle.MaxFailedAttempts)
+                    throw new TooManyRequestsException("Muitas tentativas de login. Tente novamente mais tarde.");
+                throw new UnauthorizedException("E-mail ou senha inválidos.");
+            }
 
-        throttle.Reset(key);
-        var token = jwt.GerarToken(usuario);
-        return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
+            throttle.Reset(key);
+            completed = true;
+            var token = jwt.GerarToken(usuario);
+            return new LoginResponse(token, new UsuarioLogadoDto(usuario.Id, usuario.Nome, usuario.Email, usuario.Role.ToString()));
+        }
+        catch
+        {
+            if (!completed) throttle.ReleaseAttempt(key);
+            throw;
+        }
     }
 }
 
@@ -50,14 +61,22 @@ public sealed class LoginThrottle
     private sealed class State
     {
         public int Count;
+        public int InFlight;
         public DateTimeOffset ExpiresAt;
         public DateTimeOffset? LockedUntil;
     }
 
-    private readonly ConcurrentDictionary<string, State> _states = new(StringComparer.Ordinal);
-    private long _nextPruneTicks;
+    private readonly object _gate = new();
+    private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
+    private DateTimeOffset _nextPruneAt = DateTimeOffset.MinValue;
 
-    internal int Count => _states.Count;
+    internal int Count
+    {
+        get
+        {
+            lock (_gate) return _states.Count;
+        }
+    }
 
     public static string Key(string normalizedEmail, string? clientIp)
     {
@@ -72,22 +91,49 @@ public sealed class LoginThrottle
 
     public bool IsLocked(string key, DateTimeOffset now)
     {
-        if (!_states.TryGetValue(key, out var state)) return false;
-        lock (state)
+        lock (_gate)
         {
+            if (!_states.TryGetValue(key, out var state)) return false;
             if (state.LockedUntil is { } locked && locked > now) return true;
             if (state.LockedUntil is not null || state.ExpiresAt <= now)
-                _states.TryRemove(key, out _);
+            {
+                if (state.InFlight == 0) _states.Remove(key);
+                else
+                {
+                    state.Count = 0;
+                    state.LockedUntil = null;
+                    state.ExpiresAt = now + LockoutWindow;
+                }
+            }
             return false;
+        }
+    }
+
+    /// <summary>Reserves one in-flight attempt unless the pair is locked or already at the limit.</summary>
+    public bool TryBeginAttempt(string key, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var state = GetOrCreateLocked(key, now);
+            if (state.LockedUntil is { } locked && locked > now) return false;
+            if (state.LockedUntil is not null || state.ExpiresAt <= now)
+            {
+                state.Count = 0;
+                state.LockedUntil = null;
+                state.ExpiresAt = now + LockoutWindow;
+            }
+            if (state.Count + state.InFlight >= MaxFailedAttempts) return false;
+            state.InFlight++;
+            return true;
         }
     }
 
     public int RegisterFailure(string key, DateTimeOffset now)
     {
-        if (!_states.ContainsKey(key) && _states.Count >= MaxEntries) Prune(now);
-        var state = _states.GetOrAdd(key, _ => new State { ExpiresAt = now + LockoutWindow });
-        lock (state)
+        lock (_gate)
         {
+            var state = GetOrCreateLocked(key, now);
+            if (state.InFlight > 0) state.InFlight--;
             if (state.LockedUntil is { } locked && locked > now)
                 return MaxFailedAttempts;
             if (state.LockedUntil is not null || state.ExpiresAt <= now)
@@ -106,35 +152,57 @@ public sealed class LoginThrottle
         }
     }
 
+    public void ReleaseAttempt(string key)
+    {
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(key, out var state) || state.InFlight == 0) return;
+            state.InFlight--;
+            if (state.InFlight == 0 && state.Count == 0) _states.Remove(key);
+        }
+    }
+
     public void Reset(string key)
     {
-        if (_states.TryGetValue(key, out var state))
-            lock (state) _states.TryRemove(key, out _);
+        lock (_gate) _states.Remove(key);
     }
 
     public void ResetAccount(string normalizedEmail)
     {
         var prefix = $"{normalizedEmail}|";
-        foreach (var key in _states.Keys)
-            if (key.StartsWith(prefix, StringComparison.Ordinal))
-                Reset(key);
+        lock (_gate)
+        {
+            foreach (var key in _states.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray())
+                _states.Remove(key);
+        }
+    }
+
+    private State GetOrCreateLocked(string key, DateTimeOffset now)
+    {
+        if (_states.TryGetValue(key, out var state)) return state;
+        if (_states.Count >= MaxEntries) PruneLocked(now);
+        state = new State { ExpiresAt = now + LockoutWindow };
+        _states[key] = state;
+        return state;
     }
 
     // ponytail: bounded map; under an email-flood attack eviction may drop a lockout, with the per-IP limiter as front line.
-    private void Prune(DateTimeOffset now)
+    private void PruneLocked(DateTimeOffset now)
     {
-        if (now.UtcTicks >= Interlocked.Read(ref _nextPruneTicks))
+        if (now >= _nextPruneAt)
         {
-            foreach (var entry in _states)
-                if (entry.Value.ExpiresAt <= now
-                    && (entry.Value.LockedUntil is not { } locked || locked <= now))
-                    _states.TryRemove(entry.Key, out _);
-            Interlocked.Exchange(ref _nextPruneTicks, now.AddMinutes(1).UtcTicks);
+            foreach (var pair in _states.ToArray())
+                if (pair.Value.InFlight == 0 && pair.Value.ExpiresAt <= now
+                    && (pair.Value.LockedUntil is not { } locked || locked <= now))
+                    _states.Remove(pair.Key);
+            _nextPruneAt = now.AddMinutes(1);
         }
         while (_states.Count >= MaxEntries)
         {
-            var key = _states.Keys.FirstOrDefault();
-            if (key is null || !_states.TryRemove(key, out _)) break;
+            var key = _states.FirstOrDefault(pair => pair.Value.InFlight == 0
+                && (pair.Value.LockedUntil is null || pair.Value.LockedUntil <= now)).Key;
+            if (key is null) break;
+            _states.Remove(key);
         }
     }
 }
