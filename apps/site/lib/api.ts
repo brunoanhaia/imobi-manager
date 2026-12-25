@@ -110,7 +110,8 @@ const VAZIO: Paged<ImovelResumo> = { items: [], pagina: 1, tamanhoPagina: 12, to
 
 async function chamarApi(
   caminho: string,
-  parametros: Record<string, string | number | undefined> = {}
+  parametros: Record<string, string | number | undefined> = {},
+  revalidate = 60
 ): Promise<Response> {
   const url = urlApiPublica(caminho, parametros);
   const headers = cabecalhoApiPublica();
@@ -118,7 +119,7 @@ async function chamarApi(
     return await fetch(url, {
       headers,
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      next: { revalidate: 60 },
+      next: { revalidate },
     });
   } catch (error_) {
     console.error(`[site] public API ${caminho}: request failed`, error_);
@@ -135,20 +136,30 @@ async function lerJson<T>(resposta: Response, contexto: string): Promise<T> {
   }
 }
 
-export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<ImovelResumo>> {
+export async function listarImoveis(
+  filtros: Filtros = {},
+  revalidate = 60
+): Promise<Paged<ImovelResumo>> {
   // Without a configured token (e.g. CI build) the catalogue degrades to empty; real
-  // API failures (5xx/network) are NOT masked as an empty catalogue.
+  // API failures (5xx/network) are NOT masked as an empty catalogue at runtime.
   if (!process.env.API_TOKEN?.trim()) {
     console.warn('[site] API_TOKEN missing: empty catalogue (pages degrade without calling the API).');
     return VAZIO;
   }
-  const resposta = await chamarApi('/imoveis', limpar(filtros));
-  if (!resposta.ok) {
-    const corpo = await resposta.text().catch(() => '');
-    console.error(`[site] listarImoveis: API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
-    throw new ApiError('Could not load properties.', resposta.status);
+  try {
+    const resposta = await chamarApi('/imoveis', limpar(filtros), revalidate);
+    if (!resposta.ok) {
+      const corpo = await resposta.text().catch(() => '');
+      console.error(`[site] listarImoveis: API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
+      throw new ApiError('Could not load properties.', resposta.status);
+    }
+    return await lerJson<Paged<ImovelResumo>>(resposta, 'listarImoveis');
+  } catch (error_) {
+    // `next build` must not fail just because the API is unreachable while prerendering.
+    if (process.env.NEXT_PHASE !== 'phase-production-build') throw error_;
+    console.error('[site] listarImoveis: API unavailable during build; emitting empty catalogue', error_);
+    return VAZIO;
   }
-  return lerJson<Paged<ImovelResumo>>(resposta, 'listarImoveis');
 }
 
 /** Only 404 maps to null; network errors, timeouts, 401, 429 and 5xx throw (error.tsx). */

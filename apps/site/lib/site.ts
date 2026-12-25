@@ -3,9 +3,14 @@
 const env = (valor: string | undefined): string | undefined => valor?.trim() || undefined;
 
 export const SITE_URL = (() => {
-  const valor = env(process.env.NEXT_PUBLIC_SITE_URL) ?? 'http://localhost:5175';
+  const configurado = env(process.env.NEXT_PUBLIC_SITE_URL);
+  const valor = configurado ?? 'http://localhost:5175';
   if (process.env.NODE_ENV === 'production' && valor.startsWith('http://localhost')) {
-    console.error('[site] NEXT_PUBLIC_SITE_URL is not set: canonical/OG/sitemap URLs point to localhost.');
+    console.error(
+      configurado
+        ? `[site] NEXT_PUBLIC_SITE_URL is "${valor}": canonical/OG/sitemap URLs point to localhost.`
+        : '[site] NEXT_PUBLIC_SITE_URL is not set: canonical/OG/sitemap URLs point to localhost.'
+    );
   }
   let fim = valor.length;
   while (fim > 0 && valor[fim - 1] === '/') fim--;

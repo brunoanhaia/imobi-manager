@@ -11,7 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
   try {
     for (let pagina = 1; pagina <= 1000; pagina++) {
-      const resultado = await listarImoveis({ pagina, tamanho: 100 });
+      const resultado = await listarImoveis({ pagina, tamanho: 100 }, 3600);
       for (const imovel of resultado.items) {
         entries.push({
           url: `${SITE_URL}/imoveis/${imovel.id}`,
