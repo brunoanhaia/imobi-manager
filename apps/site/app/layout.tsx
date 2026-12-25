@@ -1,17 +1,15 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import { CNPJ, CRECI, DESCRICAO_PADRAO, EMAIL, EMPRESA, SITE_URL, TELEFONE, TITULO_PADRAO } from '@/lib/site';
 import './globals.css';
 
-const EMPRESA = process.env.NEXT_PUBLIC_EMPRESA_NOME ?? 'Imobiliária Horizonte';
-const TELEFONE = process.env.NEXT_PUBLIC_EMPRESA_TELEFONE ?? '(11) 3333-0000';
-const EMAIL = process.env.NEXT_PUBLIC_EMPRESA_EMAIL ?? 'contato@horizonteimoveis.com.br';
-
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: `${EMPRESA} — Imóveis para alugar e comprar`,
+    default: TITULO_PADRAO,
     template: `%s | ${EMPRESA}`,
   },
-  description: `Imóveis para locação e venda em ${EMPRESA}: casas, apartamentos e comerciais. Fale com nossos corretores.`,
+  description: DESCRICAO_PADRAO,
 };
 
 export const viewport: Viewport = {
@@ -21,6 +19,7 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const registro = [CRECI && `CRECI ${CRECI}`, CNPJ && `CNPJ ${CNPJ}`].filter(Boolean).join(' · ');
   return (
     <html lang="pt-BR">
       <body>
@@ -47,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="container">
             <div>
               <div className="brand" style={{ marginBottom: 6 }}>{EMPRESA}</div>
-              <div>CRECI 12345-J · CNPJ 12.345.678/0001-90</div>
+              {registro && <div>{registro}</div>}
             </div>
             <div>
               <div>{TELEFONE}</div>

@@ -1,23 +1,47 @@
-// Cliente da API pública v1 (RF-APIPUB-01) — o site nunca acessa o banco interno (D6).
-// Módulo somente server-side: o token do site vai no header X-Api-Token, nunca em URL.
+// Public API v1 client (RF-APIPUB-01) — the site never accesses the internal DB (D6).
+// Server-only: the browser never receives the token; photos and leads go through
+// the site's own Route Handlers.
+import { cache } from 'react';
 
-export const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080';
-// Token do site: sem prefixo NEXT_PUBLIC_ — nunca vai para o bundle do navegador.
-const TOKEN = process.env.API_TOKEN ?? '';
+const semBarraFinal = (valor: string): string => {
+  let fim = valor.length;
+  while (fim > 0 && valor[fim - 1] === '/') fim--;
+  return valor.slice(0, fim);
+};
+const BASE = semBarraFinal(process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5080');
+const TIMEOUT_MS = 8_000;
 
-/** Token do site (server-only) configurado por ambiente — nunca hardcoded no repositório. */
-export function tokenRequisitado(): string {
-  if (!TOKEN) {
-    throw new Error(
-      'API_TOKEN não configurado. Copie .env.example para .env e defina o token da API pública.'
-    );
+export class ApiError extends Error {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
   }
-  return TOKEN;
 }
 
-/** Cabeçalhos autenticados da API pública (uso exclusivo no servidor). */
-export function cabecalhosPublicos(): Record<string, string> {
-  return { 'X-Api-Token': tokenRequisitado() };
+/** Site token (server-only) configured per environment — never hardcoded in the repository. */
+export function cabecalhoApiPublica(): Record<string, string> {
+  const token = process.env.API_TOKEN?.trim();
+  if (!token) {
+    throw new ApiError(
+      'API_TOKEN is not configured. Copy .env.example to .env and set the public API token.',
+      503
+    );
+  }
+  return { 'X-Api-Token': token };
+}
+
+export function urlApiPublica(
+  caminho: string,
+  parametros: Record<string, string | number | undefined> = {}
+): string {
+  const caminhoNormalizado = caminho.startsWith('/') ? caminho : `/${caminho}`;
+  const url = new URL(`${BASE}/api/publica/v1` + caminhoNormalizado);
+  for (const [nome, valor] of Object.entries(parametros)) {
+    if (valor !== undefined && valor !== '') url.searchParams.set(nome, String(valor));
+  }
+  return url.toString();
 }
 
 export interface ImovelResumo {
@@ -64,10 +88,12 @@ export interface Filtros {
   valorVendaAte?: string;
   quartosMin?: string;
   pagina?: number;
+  tamanho?: number;
 }
 
 function limpar(filtros: Filtros): Record<string, string> {
-  const query: Record<string, string> = { tamanho: '12' };
+  const tamanho = filtros.tamanho && filtros.tamanho > 0 && filtros.tamanho <= 100 ? filtros.tamanho : 12;
+  const query: Record<string, string> = { tamanho: String(tamanho) };
   if (filtros.search) query.search = filtros.search;
   if (filtros.tipo) query.tipo = filtros.tipo;
   if (filtros.finalidade) query.finalidade = filtros.finalidade;
@@ -82,34 +108,74 @@ function limpar(filtros: Filtros): Record<string, string> {
 
 const VAZIO: Paged<ImovelResumo> = { items: [], pagina: 1, tamanhoPagina: 12, total: 0 };
 
-export async function listarImoveis(filtros: Filtros = {}): Promise<Paged<ImovelResumo>> {
+async function chamarApi(
+  caminho: string,
+  parametros: Record<string, string | number | undefined> = {},
+  revalidate = 60
+): Promise<Response> {
+  const url = urlApiPublica(caminho, parametros);
+  const headers = cabecalhoApiPublica();
   try {
-    const query = new URLSearchParams(limpar(filtros));
-    const res = await fetch(`${BASE}/api/publica/v1/imoveis?${query}`, {
-      headers: cabecalhosPublicos(),
-      next: { revalidate: 60 },
+    return await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      next: { revalidate },
     });
-    if (!res.ok) return VAZIO;
-    return (await res.json()) as Paged<ImovelResumo>;
-  } catch {
-    return VAZIO; // API fora do ar (ex.: build sem backend) → site degrada sem erro
+  } catch (error_) {
+    console.error(`[site] public API ${caminho}: request failed`, error_);
+    throw new ApiError('Public API unavailable.', 503);
   }
 }
 
-export async function obterImovel(id: number): Promise<ImovelDetalhe | null> {
+async function lerJson<T>(resposta: Response, contexto: string): Promise<T> {
   try {
-    const res = await fetch(`${BASE}/api/publica/v1/imoveis/${id}`, {
-      headers: cabecalhosPublicos(),
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as ImovelDetalhe;
-  } catch {
-    return null;
+    return (await resposta.json()) as T;
+  } catch (error_) {
+    console.error(`[site] ${contexto}: response is not JSON`, error_);
+    throw new ApiError('Invalid public API response.', 502);
   }
 }
 
-/** URL pública da foto no próprio site — o Route Handler faz o proxy autenticado. */
+export async function listarImoveis(
+  filtros: Filtros = {},
+  revalidate = 60
+): Promise<Paged<ImovelResumo>> {
+  // Without a configured token (e.g. CI build) the catalogue degrades to empty; real
+  // API failures (5xx/network) are NOT masked as an empty catalogue at runtime.
+  if (!process.env.API_TOKEN?.trim()) {
+    console.warn('[site] API_TOKEN missing: empty catalogue (pages degrade without calling the API).');
+    return VAZIO;
+  }
+  try {
+    const resposta = await chamarApi('/imoveis', limpar(filtros), revalidate);
+    if (!resposta.ok) {
+      const corpo = await resposta.text().catch(() => '');
+      console.error(`[site] listarImoveis: API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
+      throw new ApiError('Could not load properties.', resposta.status);
+    }
+    return await lerJson<Paged<ImovelResumo>>(resposta, 'listarImoveis');
+  } catch (error_) {
+    // `next build` must not fail just because the API is unreachable while prerendering.
+    if (process.env.NEXT_PHASE !== 'phase-production-build') throw error_;
+    console.error('[site] listarImoveis: API unavailable during build; emitting empty catalogue', error_);
+    return VAZIO;
+  }
+}
+
+/** Only 404 maps to null; network errors, timeouts, 401, 429 and 5xx throw (error.tsx). */
+export const obterImovel = cache(async (id: number): Promise<ImovelDetalhe | null> => {
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) return null;
+  const resposta = await chamarApi(`/imoveis/${id}`);
+  if (resposta.status === 404) return null;
+  if (!resposta.ok) {
+    const corpo = await resposta.text().catch(() => '');
+    console.error(`[site] obterImovel(${id}): API responded ${resposta.status}: ${corpo.slice(0, 300)}`);
+    throw new ApiError('Could not load the property.', resposta.status);
+  }
+  return lerJson<ImovelDetalhe>(resposta, `obterImovel(${id})`);
+});
+
+/** Public photo URL served by the site's same-origin proxy (the token stays on the server). */
 export function fotoUrl(fotoId: number): string {
   return `/api/fotos/${fotoId}`;
 }
@@ -125,10 +191,10 @@ export const FINALIDADE_LABEL: Record<string, string> = {
 
 /** Preço principal do card: venda quando houver, senão aluguel com sufixo /mês. */
 export function precoPrincipal(i: { finalidade: string; valorAluguel: number | null; valorVenda: number | null }) {
-  if (i.finalidade !== 'locacao' && i.valorVenda) {
+  if (i.finalidade !== 'locacao' && i.valorVenda != null && i.valorVenda > 0) {
     return { valor: brl(i.valorVenda), sufixo: '' };
   }
-  if (i.valorAluguel) {
+  if (i.valorAluguel != null && i.valorAluguel > 0) {
     return { valor: brl(i.valorAluguel), sufixo: '/mês' };
   }
   return { valor: 'Consulte', sufixo: '' };

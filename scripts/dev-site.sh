@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the Next.js site loading NEXT_PUBLIC_* and server-only API_TOKEN from the root .env.
+# Starts the Next.js site loading NEXT_PUBLIC_*, server-only API_TOKEN and API_INTERNAL_URL from the root .env.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line%$'\r'}"
   [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
   key="${line%%=*}"
-  [[ "$key" == NEXT_PUBLIC_* || "$key" == API_TOKEN ]] || continue
+  [[ "$key" == NEXT_PUBLIC_* || "$key" == API_TOKEN || "$key" == API_INTERNAL_URL ]] || continue
   value="${line#*=}"
   if [[ ( "$value" == \"*\" && "$value" == *\" ) || ( "$value" == \'*\' && "$value" == *\' ) ]]; then
     value="${value:1:${#value}-2}"

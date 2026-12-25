@@ -1,7 +1,21 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { brl, FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
+import { FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
+import { DESCRICAO_PADRAO, EMPRESA, TITULO_PADRAO } from '@/lib/site';
 
 export const revalidate = 60;
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    url: '/',
+    siteName: EMPRESA,
+    title: TITULO_PADRAO,
+    description: DESCRICAO_PADRAO,
+  },
+};
 
 export default async function Home() {
   const destaques = await listarImoveis();
@@ -56,7 +70,7 @@ export default async function Home() {
                       <div className="detalhes">
                         <span>{imovel.quartos} quartos</span>
                         <span>{imovel.vagas} vagas</span>
-                        {imovel.areaUtil && <span>{imovel.areaUtil} m²</span>}
+                        {imovel.areaUtil != null && imovel.areaUtil > 0 && <span>{imovel.areaUtil} m²</span>}
                       </div>
                     </div>
                   </Link>
