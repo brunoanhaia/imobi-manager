@@ -60,14 +60,14 @@ public class MinioStorage : IFileStorage
         return key;
     }
 
-    public async Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey)
+    public async Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
         ObjectStat stat;
         try
         {
             stat = await Client.StatObjectAsync(new StatObjectArgs()
                 .WithBucket(_opts.MinioBucket)
-                .WithObject(storageKey));
+                .WithObject(storageKey), ct);
         }
         catch (ObjectNotFoundException)
         {
@@ -83,7 +83,7 @@ public class MinioStorage : IFileStorage
                 await Client.GetObjectAsync(new GetObjectArgs()
                     .WithBucket(_opts.MinioBucket)
                     .WithObject(storageKey)
-                    .WithCallbackStream(async (stream, ct) => await stream.CopyToAsync(pipe.Writer.AsStream(), ct)));
+                    .WithCallbackStream(async (stream, copyCt) => await stream.CopyToAsync(pipe.Writer.AsStream(), copyCt)), ct);
                 await pipe.Writer.CompleteAsync();
             }
             catch (Exception ex)

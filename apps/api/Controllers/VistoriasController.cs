@@ -72,9 +72,9 @@ public class VistoriaFotosController(VistoriaService service) : ControllerBase
 
     /// <summary>Conteúdo binário da foto do laudo. Deterministic download name — never the upload's file name.</summary>
     [HttpGet("{fotoId:int}/arquivo")]
-    public async Task<IActionResult> Foto(int fotoId)
+    public async Task<IActionResult> Foto(int fotoId, CancellationToken ct)
     {
-        var (stream, contentType) = await _service.ObterFotoAsync(fotoId);
+        var (stream, contentType) = await _service.ObterFotoAsync(fotoId, ct);
         return File(stream, contentType, $"foto-{fotoId}{FileSignature.ExtensionForContentType(contentType)}");
     }
 }

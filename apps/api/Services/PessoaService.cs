@@ -3,6 +3,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -66,7 +67,7 @@ public class PessoaService(AppDbContext db)
         Validar(pessoa);
         await GarantirCpfCnpjUnicoAsync(pessoa);
         db.Pessoas.Add(pessoa);
-        await db.SaveChangesAsync();
+        await SalvarComCpfUnicoAsync();
         return await ObterAsync(pessoa.Id);
     }
 
@@ -77,8 +78,24 @@ public class PessoaService(AppDbContext db)
         Aplicar(pessoa, dto);
         Validar(pessoa);
         await GarantirCpfCnpjUnicoAsync(pessoa);
-        await db.SaveChangesAsync();
+        await SalvarComCpfUnicoAsync();
         return await ObterAsync(pessoa.Id);
+    }
+
+    private async Task SalvarComCpfUnicoAsync()
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_pessoas_CpfCnpj"
+        })
+        {
+            throw new ConflictException("Já existe uma pessoa cadastrada com este CPF/CNPJ.");
+        }
     }
 
     private async Task GarantirCpfCnpjUnicoAsync(Pessoa pessoa)

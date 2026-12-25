@@ -47,8 +47,9 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
         return key;
     }
 
-    public Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey)
+    public Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var path = FullPath(storageKey);
         if (!File.Exists(path)) throw new NotFoundException("Arquivo não encontrado no armazenamento.");
         return Task.FromResult<(Stream, string)>((File.OpenRead(path), FileSignature.ContentTypeForKey(storageKey)));

@@ -742,7 +742,9 @@ namespace ImobiManager.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CpfCnpj");
+                    b.HasIndex("CpfCnpj")
+                        .IsUnique()
+                        .HasFilter("\"CpfCnpj\" IS NOT NULL");
 
                     b.ToTable("pessoas", (string)null);
                 });

@@ -9,6 +9,25 @@ namespace ImobiManager.Api.Data.Migrations
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                DO $$
+                DECLARE duplicados text;
+                BEGIN
+                    SELECT string_agg("CpfCnpj" || ' (' || total || 'x)', ', ' ORDER BY "CpfCnpj")
+                    INTO duplicados
+                    FROM (
+                        SELECT "CpfCnpj", count(*) AS total
+                        FROM pessoas
+                        WHERE "CpfCnpj" IS NOT NULL
+                        GROUP BY "CpfCnpj"
+                        HAVING count(*) > 1
+                    ) d;
+                    IF duplicados IS NOT NULL THEN
+                        RAISE EXCEPTION 'Cannot create unique CPF/CNPJ index: duplicate values in pessoas: %', duplicados;
+                    END IF;
+                END $$;
+                """);
+
             migrationBuilder.DropIndex(name: "IX_pessoas_CpfCnpj", table: "pessoas");
             migrationBuilder.CreateIndex(
                 name: "IX_pessoas_CpfCnpj",

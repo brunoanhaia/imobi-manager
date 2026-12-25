@@ -196,11 +196,11 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         }
     }
 
-    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId, CancellationToken ct = default)
     {
-        var foto = await db.ImovelFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
+        var foto = await db.ImovelFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId, ct)
             ?? throw new NotFoundException("Foto não encontrada.");
-        return await storage.OpenReadAsync(foto.StorageKey);
+        return await storage.OpenReadAsync(foto.StorageKey, ct);
     }
 
     private async Task<string> ProximoCodigoAsync()

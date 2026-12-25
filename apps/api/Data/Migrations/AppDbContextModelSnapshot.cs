@@ -897,7 +897,8 @@ namespace ImobiManager.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ContratoId", "Tipo");
+                    b.HasIndex("ContratoId", "Tipo")
+                        .IsUnique();
 
                     b.ToTable("vistorias", (string)null);
                 });

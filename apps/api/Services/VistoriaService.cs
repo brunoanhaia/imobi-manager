@@ -5,6 +5,7 @@ using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Pdf;
 using ImobiManager.Api.Storage;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -68,7 +69,18 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         };
 
         db.Vistorias.Add(vistoria);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_vistorias_ContratoId_Tipo"
+        })
+        {
+            throw new ConflictException("Já existe uma vistoria deste tipo para o contrato.");
+        }
         return await ObterAsync(vistoria.Id);
     }
 
@@ -156,11 +168,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         return pdf.Gerar(vistoria);
     }
 
-    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId, CancellationToken ct = default)
     {
-        var foto = await db.VistoriaFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
+        var foto = await db.VistoriaFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId, ct)
             ?? throw new NotFoundException("Foto não encontrada.");
-        return await storage.OpenReadAsync(foto.StorageKey);
+        return await storage.OpenReadAsync(foto.StorageKey, ct);
     }
 
     private IQueryable<Vistoria> QueryCompleta() => db.Vistorias.AsNoTracking()

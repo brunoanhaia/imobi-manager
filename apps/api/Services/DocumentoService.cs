@@ -185,12 +185,12 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     }
 
     /// <summary>Download com trilha de auditoria (LGPD).</summary>
-    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> BaixarAsync(int documentoId)
+    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> BaixarAsync(int documentoId, CancellationToken ct = default)
     {
-        var d = await db.Documentos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == documentoId)
+        var d = await db.Documentos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == documentoId, ct)
             ?? throw new NotFoundException("Documento não encontrado.");
 
-        var (stream, contentType) = await storage.OpenReadAsync(d.StorageKey);
+        var (stream, contentType) = await storage.OpenReadAsync(d.StorageKey, ct);
 
         try
         {

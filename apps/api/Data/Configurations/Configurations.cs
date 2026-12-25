@@ -263,7 +263,7 @@ public class VistoriaConfiguration : IEntityTypeConfiguration<Vistoria>
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.ObservacoesGerais);
         b.Property(x => x.AcompanhanteLocatario).HasMaxLength(150);
-        b.HasIndex(x => new { x.ContratoId, x.Tipo });
+        b.HasIndex(x => new { x.ContratoId, x.Tipo }).IsUnique();
 
         b.HasOne(x => x.Contrato).WithMany()
             .HasForeignKey(x => x.ContratoId).OnDelete(DeleteBehavior.Cascade);
