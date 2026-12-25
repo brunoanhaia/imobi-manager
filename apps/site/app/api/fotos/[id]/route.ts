@@ -27,6 +27,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     resposta = await fetch(urlApiPublica(`/fotos/${id}`), {
       headers: cabecalhos,
       signal: AbortSignal.timeout(10_000),
+      // Cache server-side: each uncached fetch spends one request from the API's public rate limit.
+      next: { revalidate: 300 },
     });
   } catch (error_) {
     console.error(`[site] GET /api/fotos/${id}: API request failed`, error_);

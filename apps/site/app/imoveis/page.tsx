@@ -25,6 +25,7 @@ type Query = Record<string, ParamValor>;
 
 const TIPOS = new Set(Object.keys(TIPO_LABEL));
 const FINALIDADES = new Set(Object.keys(FINALIDADE_LABEL));
+const QUARTOS_MINIMOS = new Set(['1', '2', '3', '4']);
 const MAX_PAGINA = 1_000_000; // avoids overflow in Skip((pagina-1)*tamanho) on the API
 
 function primeiro(valor: ParamValor): string | undefined {
@@ -65,7 +66,7 @@ function lerFiltros(sp: Query): Filtros {
     valorAluguelAte: decimal(sp.valorAluguelAte),
     valorVendaDe: decimal(sp.valorVendaDe),
     valorVendaAte: decimal(sp.valorVendaAte),
-    quartosMin: inteiroPositivo(sp.quartosMin)?.toString(),
+    quartosMin: enumValido(sp.quartosMin, QUARTOS_MINIMOS),
     pagina: inteiroPositivo(sp.pagina, MAX_PAGINA) ?? 1,
   };
 }

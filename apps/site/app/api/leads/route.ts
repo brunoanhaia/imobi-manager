@@ -44,6 +44,14 @@ export async function POST(request: Request) {
 
   if (resposta.ok) return NextResponse.json({ ok: true }, { status: 201 });
 
+  if (resposta.status === 429) {
+    console.warn('[site] POST /api/leads: API rate limit exceeded (429)');
+    return NextResponse.json(
+      { ok: false, erro: 'Muitas tentativas em pouco tempo. Aguarde um minuto e tente novamente.' },
+      { status: 429 }
+    );
+  }
+
   const problema = (await resposta.json().catch(() => null)) as { title?: string; detail?: string } | null;
   const mensagem = problema?.title ?? problema?.detail ?? 'Não foi possível enviar agora. Tente novamente.';
   console.error(`[site] POST /api/leads: API responded ${resposta.status}: ${mensagem}`);
