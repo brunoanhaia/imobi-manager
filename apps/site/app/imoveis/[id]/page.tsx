@@ -1,14 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { brl, FINALIDADE_LABEL, fotoUrl, obterImovel, TIPO_LABEL } from '@/lib/api';
-import { EMPRESA, TELEFONE } from '@/lib/site';
+import { getSiteConfig } from '@/lib/site';
 import FormContato from './FormContato';
 
 export const revalidate = 60; // ISR: ficha revalida a cada minuto (RF-SITE-01)
-
-const TELEFONE_DIGITOS = TELEFONE.replace(/\D/g, '');
-const TELEFONE_E164 = TELEFONE_DIGITOS.length >= 12 ? `+${TELEFONE_DIGITOS}` : `+55${TELEFONE_DIGITOS}`;
-const WHATSAPP = `https://wa.me/${TELEFONE_E164.replace(/\D/g, '')}`;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -51,7 +47,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       type: 'website',
       locale: 'pt_BR',
       url,
-      siteName: EMPRESA,
+      siteName: getSiteConfig().empresa,
       title: imovel.titulo,
       description: descricao,
       images: imovel.fotoIds[0] ? [{ url: fotoUrl(imovel.fotoIds[0]), alt: imovel.titulo }] : undefined,
@@ -63,6 +59,11 @@ export default async function FichaImovel({ params }: Props) {
   const { id: idBruto } = await params;
   const imovel = await carregarImovel(idBruto);
   if (!imovel) notFound();
+
+  const { telefone } = getSiteConfig();
+  const telefoneDigitos = telefone.replace(/\D/g, '');
+  const telefoneE164 = telefoneDigitos.length >= 12 ? `+${telefoneDigitos}` : `+55${telefoneDigitos}`;
+  const whatsapp = `https://wa.me/${telefoneE164.replace(/\D/g, '')}`;
 
   const total = (imovel.valorAluguel ?? 0) + imovel.valorCondominio + imovel.valorIptu;
   const [principal, ...restantes] = imovel.fotoIds;
@@ -100,12 +101,12 @@ export default async function FichaImovel({ params }: Props) {
           </p>
 
           <div className="ficha-acoes">
-            <a className="btn" href={`tel:${TELEFONE_E164}`} aria-label={`Ligar para ${TELEFONE}`}>
+            <a className="btn" href={`tel:${telefoneE164}`} aria-label={`Ligar para ${telefone}`}>
               Ligar agora
             </a>
             <a
               className="btn btn-secundario"
-              href={`${WHATSAPP}?text=${mensagemWhatsApp}`}
+              href={`${whatsapp}?text=${mensagemWhatsApp}`}
               target="_blank"
               rel="noopener noreferrer"
             >

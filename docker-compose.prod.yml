@@ -68,7 +68,8 @@ services:
       # Include ";api;127.0.0.1;localhost" in AllowedHosts for Docker internal calls & healthcheck.
       Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
       AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
-      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-}
+      # Defaults to the pinned web proxy IP on the internal network so per-IP rate limiting works.
+      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
       # Initial production admin (only used when the users table is empty).
       # Remove Bootstrap__AdminPassword from .env after the first boot.
       Bootstrap__AdminEmail: ${Bootstrap__AdminEmail:-admin@imobiliaria.local}
@@ -114,9 +115,10 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "${WEB_PORT:-8080}:8080"
     networks:
-      - internal
+      internal:
+        ipv4_address: ${WEB_PROXY_IP:-172.28.0.10}
 
   site:
     image: ghcr.io/brunoanhaia/imobi-manager-site:${IMOBI_VERSION:-latest}
@@ -126,15 +128,15 @@ services:
       api:
         condition: service_healthy
     environment:
-      # Server-only runtime vars (never exposed to the browser).
+      # Server-only runtime vars (read on container startup/revalidation, never baked into the image).
       API_INTERNAL_URL: http://api:8080
       API_TOKEN: ${ApiPublica__Token:?set ApiPublica__Token in .env}
-      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
-      NEXT_PUBLIC_EMPRESA_NOME: ${NEXT_PUBLIC_EMPRESA_NOME:-Imobiliária Horizonte}
-      NEXT_PUBLIC_EMPRESA_TELEFONE: ${NEXT_PUBLIC_EMPRESA_TELEFONE:-(11) 3333-0000}
-      NEXT_PUBLIC_EMPRESA_EMAIL: ${NEXT_PUBLIC_EMPRESA_EMAIL:-contato@horizonteimoveis.com.br}
-      NEXT_PUBLIC_EMPRESA_CRECI: ${NEXT_PUBLIC_EMPRESA_CRECI:-}
-      NEXT_PUBLIC_EMPRESA_CNPJ: ${NEXT_PUBLIC_EMPRESA_CNPJ:-}
+      SITE_URL: ${SITE_URL:-${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}}
+      EMPRESA_NOME: ${EMPRESA_NOME:-${NEXT_PUBLIC_EMPRESA_NOME:-Imobiliária Horizonte}}
+      EMPRESA_TELEFONE: ${EMPRESA_TELEFONE:-${NEXT_PUBLIC_EMPRESA_TELEFONE:-(11) 3333-0000}}
+      EMPRESA_EMAIL: ${EMPRESA_EMAIL:-${NEXT_PUBLIC_EMPRESA_EMAIL:-contato@horizonteimoveis.com.br}}
+      EMPRESA_CRECI: ${EMPRESA_CRECI:-${NEXT_PUBLIC_EMPRESA_CRECI:-}}
+      EMPRESA_CNPJ: ${EMPRESA_CNPJ:-${NEXT_PUBLIC_EMPRESA_CNPJ:-}}
     ports:
       - "${SITE_PORT:-3000}:3000"
     networks:
@@ -147,3 +149,6 @@ volumes:
 
 networks:
   internal:
+    ipam:
+      config:
+        - subnet: ${INTERNAL_SUBNET:-172.28.0.0/24}

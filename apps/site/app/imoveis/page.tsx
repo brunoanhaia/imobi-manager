@@ -1,23 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL, type Filtros } from '@/lib/api';
-import { EMPRESA } from '@/lib/site';
+import { getSiteConfig } from '@/lib/site';
 
 const DESCRICAO = 'Busca de imóveis para locação e venda: filtre por tipo, finalidade, faixa de preço e quartos.';
 
-export const metadata: Metadata = {
-  title: 'Imóveis para alugar e comprar',
-  description: DESCRICAO,
-  alternates: { canonical: '/imoveis' },
-  openGraph: {
-    type: 'website',
-    locale: 'pt_BR',
-    url: '/imoveis',
-    siteName: EMPRESA,
+export async function generateMetadata(): Promise<Metadata> {
+  const { empresa } = getSiteConfig();
+  return {
     title: 'Imóveis para alugar e comprar',
     description: DESCRICAO,
-  },
-};
+    alternates: { canonical: '/imoveis' },
+    openGraph: {
+      type: 'website',
+      locale: 'pt_BR',
+      url: '/imoveis',
+      siteName: empresa,
+      title: 'Imóveis para alugar e comprar',
+      description: DESCRICAO,
+    },
+  };
+}
 
 type ParamValor = string | string[] | undefined;
 type Params = Promise<Record<string, ParamValor>>;
