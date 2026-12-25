@@ -146,6 +146,8 @@ public class LeadService(AppDbContext db, ICurrentUser currentUser)
                     ?? throw new ValidationException("Corretor responsável inexistente.");
                 if (corretor.Role != UsuarioRole.Corretor && corretor.Role != UsuarioRole.Admin)
                     throw new ValidationException("O responsável deve ter perfil Corretor ou Admin.");
+                if (!corretor.Ativo)
+                    throw new ValidationException("O corretor responsável está inativo.");
             }
             lead.CorretorResponsavelId = dto.CorretorResponsavelId;
             mudancas.Add("corretor responsável atualizado");

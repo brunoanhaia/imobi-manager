@@ -95,17 +95,20 @@ public class VistoriaPdfGenerator(IOptions<EmpresaOptions> options)
                     if (vistoria.Fotos.Count > 0)
                     {
                         col.Item().PaddingTop(6).Text($"Registro fotográfico ({vistoria.Fotos.Count} fotos)").Bold();
-                        col.Item().PaddingTop(2).Row(row =>
+                        col.Item().PaddingTop(2).Column(grid =>
                         {
-                            var porLinha = 3;
+                            const int porLinha = 3;
                             var fotos = vistoria.Fotos.OrderBy(f => f.Ordem).ToList();
                             for (var i = 0; i < fotos.Count; i += porLinha)
                             {
-                                row.RelativeItem().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Column(linha =>
+                                grid.Item().PaddingBottom(4).Row(row =>
                                 {
-                                    foreach (var f in fotos.Skip(i).Take(porLinha))
+                                    for (var j = 0; j < porLinha; j++)
                                     {
-                                        linha.Item().PaddingBottom(4).Text($"Foto {f.Ordem + 1} — {f.NomeArquivo}")
+                                        if (j > 0) row.ConstantItem(6);
+                                        var foto = i + j < fotos.Count ? fotos[i + j] : null;
+                                        row.RelativeItem().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Height(28)
+                                            .Text(foto is null ? string.Empty : $"Foto {foto.Ordem + 1} — {foto.NomeArquivo}")
                                             .FontSize(8).FontColor(Colors.Grey.Darken2);
                                     }
                                 });

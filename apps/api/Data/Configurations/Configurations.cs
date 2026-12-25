@@ -43,7 +43,7 @@ public class PessoaConfiguration : IEntityTypeConfiguration<Pessoa>
         b.Property(x => x.EnderecoCep).HasMaxLength(10);
         b.Property(x => x.Observacoes);
         b.Property(x => x.Papeis).HasConversion<int>();
-        b.HasIndex(x => x.CpfCnpj);
+        b.HasIndex(x => x.CpfCnpj).IsUnique().HasFilter("\"CpfCnpj\" IS NOT NULL");
         b.HasMany(x => x.Documentos).WithOne(d => d.Pessoa!)
             .HasForeignKey(d => d.PessoaId).OnDelete(DeleteBehavior.Cascade);
     }

@@ -45,10 +45,12 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             throw new ValidationException("Cada item precisa de cômodo e descrição.");
         if (dto.Itens.GroupBy(i => i.Comodo.Trim(), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
             throw new ValidationException("Cada cômodo deve aparecer uma única vez no laudo.");
-        if (dto.Tipo == VistoriaTipo.Entrada && dto.Data < contrato.DataInicio)
-            throw new ValidationException("A vistoria de entrada não pode ser anterior ao início do contrato.");
-        if (dto.Tipo == VistoriaTipo.Saida && dto.Data > DateOnly.FromDateTime(DateTime.UtcNow))
-            throw new ValidationException("A vistoria de saída não pode ser agendada no futuro.");
+        if (dto.Tipo == VistoriaTipo.Entrada && contrato.Status != ContratoStatus.Ativo)
+            throw new ConflictException("A vistoria de entrada só pode ser agendada em contrato ativo.");
+        if (dto.Data < contrato.DataInicio)
+            throw new ValidationException("A vistoria não pode ser anterior ao início do contrato.");
+        if (await db.Vistorias.AnyAsync(v => v.ContratoId == contratoId && v.Tipo == dto.Tipo))
+            throw new ConflictException("Já existe uma vistoria deste tipo para o contrato.");
 
         var vistoria = new Vistoria
         {
@@ -95,6 +97,8 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     {
         var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
             ?? throw new NotFoundException("Vistoria não encontrada.");
+        if (vistoria.Status == VistoriaStatus.Realizada)
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
         if (arquivos.Count == 0) throw new ValidationException("Nenhuma foto enviada.");
         if (arquivos.Count > MaxFotosPorLote)
             throw new ValidationException($"Envie no máximo {MaxFotosPorLote} fotos por vez.");

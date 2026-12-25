@@ -76,10 +76,12 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         var dataPagamento = dto.DataPagamento ?? hoje;
         if (dataPagamento > hoje)
             throw new ValidationException("A data de pagamento não pode ser futura.");
+        if (dataPagamento < m.Contrato!.DataInicio)
+            throw new ValidationException("A data de pagamento não pode ser anterior ao início do contrato.");
 
         var amountPaid = FinancialCalculator.Round(dto.ValorPago ?? m.ValorTotal);
-        if (amountPaid <= 0)
-            throw new ValidationException("O valor pago deve ser maior que zero.");
+        if (amountPaid < m.ValorTotal)
+            throw new ValidationException("A baixa exige quitação integral: o valor pago deve cobrir o total da mensalidade.");
 
         m.Status = MensalidadeStatus.Pago;
         m.DataPagamento = dataPagamento;
@@ -108,12 +110,17 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             throw new ConflictException("Apenas mensalidades pagas podem ser estornadas.");
 
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
-        m.Status = m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
+        var rescisao = m.Contrato!.DataEncerramentoEfetiva;
+        var contratoRescindido = rescisao.HasValue && rescisao.Value < m.Vencimento;
+        m.Status = contratoRescindido
+            ? MensalidadeStatus.Cancelada
+            : m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
         m.DataPagamento = null;
         m.ValorPago = null;
         m.FormaPagamento = null;
         m.BaixadoPorId = null;
-        m.Observacao = $"Estornado em {hoje:dd/MM/yyyy}.";
+        var estorno = $"Estornado em {hoje:dd/MM/yyyy}.";
+        m.Observacao = string.IsNullOrWhiteSpace(m.Observacao) ? estorno : $"{m.Observacao} {estorno}";
 
         // B2 — estorno devolve as cobranças ao estado emitida.
         await CobrancaService.EstornarAsync(db, id);

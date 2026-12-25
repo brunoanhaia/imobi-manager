@@ -64,6 +64,7 @@ public class PessoaService(AppDbContext db)
         var pessoa = new Pessoa();
         Aplicar(pessoa, dto);
         Validar(pessoa);
+        await GarantirCpfCnpjUnicoAsync(pessoa);
         db.Pessoas.Add(pessoa);
         await db.SaveChangesAsync();
         return await ObterAsync(pessoa.Id);
@@ -75,8 +76,16 @@ public class PessoaService(AppDbContext db)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         Aplicar(pessoa, dto);
         Validar(pessoa);
+        await GarantirCpfCnpjUnicoAsync(pessoa);
         await db.SaveChangesAsync();
         return await ObterAsync(pessoa.Id);
+    }
+
+    private async Task GarantirCpfCnpjUnicoAsync(Pessoa pessoa)
+    {
+        if (pessoa.CpfCnpj is null) return;
+        if (await db.Pessoas.AnyAsync(p => p.CpfCnpj == pessoa.CpfCnpj && p.Id != pessoa.Id))
+            throw new ConflictException("Já existe uma pessoa cadastrada com este CPF/CNPJ.");
     }
 
     /// <summary>Soft delete — bloqueado se a pessoa for parte de contrato ativo.</summary>
@@ -86,6 +95,8 @@ public class PessoaService(AppDbContext db)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         if (await db.ContratoPartes.AnyAsync(cp => cp.PessoaId == id && cp.Contrato!.Status == ContratoStatus.Ativo))
             throw new ConflictException("A pessoa é parte de um contrato ativo e não pode ser desativada.");
+        if (await db.Imoveis.AnyAsync(i => i.ProprietarioId == id && i.Contratos.Any(c => c.Status == ContratoStatus.Ativo)))
+            throw new ConflictException("A pessoa é proprietária de imóvel com contrato ativo e não pode ser desativada.");
         pessoa.Ativo = false;
         await db.SaveChangesAsync();
     }
