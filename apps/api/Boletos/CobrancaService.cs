@@ -71,7 +71,7 @@ public class GatewaySimulado : IBoletoGateway
 }
 
 /// <summary>Serviço de emissão e histórico de cobranças por mensalidade (B2).</summary>
-public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICurrentUser currentUser)
+public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICurrentUser currentUser, TimeProvider clock)
 {
     public async Task<Cobranca> EmitirAsync(int mensalidadeId, CobrancaVia via)
     {
@@ -96,7 +96,7 @@ public class CobrancaService(AppDbContext db, IOptions<BoletoOptions> opts, ICur
         if (mensalidade.Status == MensalidadeStatus.Atrasado)
         {
             var (_, multa, juros) = Mora.Calcular(mensalidade.Vencimento, mensalidade.ValorTotal,
-                DateOnly.FromDateTime(DateTime.UtcNow));
+                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
             valor += multa + juros;
         }
 
