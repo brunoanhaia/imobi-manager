@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.2...imobi-manager-v0.3.0) (2026-12-26)
+
+
+### Features
+
+* **docker:** Docker packaging, production compose, and GHCR release workflow ([#97](https://github.com/brunoanhaia/imobi-manager/issues/97)) ([645963f](https://github.com/brunoanhaia/imobi-manager/commit/645963f1b43efc810784c1014080cd0cf5465a34))
+
+
+### Bug Fixes
+
+* **site:** harden public site API errors, validation and SEO ([#50](https://github.com/brunoanhaia/imobi-manager/issues/50)) ([#95](https://github.com/brunoanhaia/imobi-manager/issues/95)) ([3b554a2](https://github.com/brunoanhaia/imobi-manager/commit/3b554a2662bc09ad25115261b7ee1ca01b073753))
+
 ## [0.2.2](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.1...imobi-manager-v0.2.2) (2026-12-25)
 
 
