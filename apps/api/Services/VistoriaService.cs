@@ -90,6 +90,8 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
 
         if (vistoria.Status == VistoriaStatus.Realizada)
             throw new ConflictException("A vistoria já foi realizada.");
+        if (vistoria.Data > DateOnly.FromDateTime(DateTime.UtcNow))
+            throw new ConflictException("A vistoria não pode ser realizada antes da data agendada.");
 
         if (!string.IsNullOrWhiteSpace(dto.ObservacoesGerais))
             vistoria.ObservacoesGerais = dto.ObservacoesGerais.Trim();

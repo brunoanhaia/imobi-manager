@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace ImobiManager.Api.Tests.Unit;
 
-/// <summary>#19 — fail-fast: Provider=Minio em Production exige MinioSecure=true e credenciais.</summary>
+/// <summary>#19 — fail-fast: Provider=Minio em Production exige credenciais (o compose publica MinIO apenas na rede interna).</summary>
 public class MinioStorageGuardTests
 {
     private static IConfiguration Config(params (string Key, string? Value)[] values) =>
@@ -12,11 +12,12 @@ public class MinioStorageGuardTests
             .Build();
 
     [Fact]
-    public void Production_MinioInseguro_Lanca()
+    public void Production_MinioDoComposeSemTls_ComCredenciais_Passa()
     {
+        // docker-compose.prod.yml ships Minio on an internal-only network: no TLS is expected.
         var cfg = Config(("Storage:Provider", "Minio"), ("Storage:MinioSecure", "false"),
             ("Storage:MinioAccessKey", "a"), ("Storage:MinioSecretKey", "b"));
-        Assert.Throws<InvalidOperationException>(() => MinioStorage.ValidateProduction(cfg));
+        MinioStorage.ValidateProduction(cfg);
     }
 
     [Fact]

@@ -100,8 +100,11 @@ Production also requires `Cors__Origens__0` (an HTTPS web origin; add `Cors__Ori
 A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
 (mínimo 16), `ApiPublica__TokenFeeds` (mínimo 16, diferente do token do site) e `ConnectionStrings__Database`. Em `Production`, esses valores
 precisam vir explicitamente de variáveis de ambiente — não há fallback no código.
-Storage: `Storage__Provider=Minio` + credentials + `Storage__MinioSecure=true` (Production refuses to boot with TLS disabled; local dev MinIO is HTTP, see `appsettings.Development.json`/`.env.example`). Ex.: rodando em container com TLS
-terminado em reverse proxy.
+Storage: `Storage__Provider=Minio` + credentials (`Storage__MinioAccessKey`/`Storage__MinioSecretKey`);
+em `Production` a API recusa subir sem credenciais. O `docker-compose.prod.yml` mantém o MinIO
+apenas na rede interna do Compose, sem TLS (`Storage__MinioSecure=false`). Se você publicar o
+MinIO, ponha TLS na frente e use `Storage__MinioSecure=true` (local dev MinIO também é HTTP, ver
+`appsettings.Development.json`/`.env.example`).
 
 **Admin inicial**: banco novo de produção não recebe dados de demonstração. O
 primeiro Admin é criado no startup quando a tabela de usuários está vazia e

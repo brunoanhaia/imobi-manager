@@ -4,6 +4,7 @@ using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Storage;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -98,7 +99,15 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         if (imovel.Status == StatusImovel.Locado && dto.Finalidade == FinalidadeImovel.Venda)
             throw new ConflictException("Imóvel locado não pode ter finalidade Venda.");
         Aplicar(imovel, dto);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
+        {
+            // DB trigger closes the race with contract creation (ImovelProprietarioContratosLock).
+            throw new ConflictException("Não é possível alterar o proprietário de um imóvel com contratos vinculados.");
+        }
         return await ObterAsync(id);
     }
 

@@ -107,7 +107,7 @@ public class VistoriaPdfGenerator(IOptions<EmpresaOptions> options)
                                     {
                                         if (j > 0) row.ConstantItem(6);
                                         var foto = i + j < fotos.Count ? fotos[i + j] : null;
-                                        row.RelativeItem().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).Height(28)
+                                        row.RelativeItem().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(4).MinHeight(28)
                                             .Text(foto is null ? string.Empty : $"Foto {foto.Ordem + 1} — {foto.NomeArquivo}")
                                             .FontSize(8).FontColor(Colors.Grey.Darken2);
                                     }

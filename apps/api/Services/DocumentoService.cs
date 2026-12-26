@@ -201,7 +201,7 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
                 UsuarioNome = currentUser.Nome,
                 Acao = DocumentoAcaoAcesso.Download
             });
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(ct);
         }
         catch
         {

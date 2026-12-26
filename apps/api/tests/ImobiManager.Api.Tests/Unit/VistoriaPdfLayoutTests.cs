@@ -5,11 +5,14 @@ using Microsoft.Extensions.Options;
 
 namespace ImobiManager.Api.Tests.Unit;
 
-/// <summary>#41 — laudo de vistoria com fotos em linha incompleta (8 fotos = 3+3+2) gera PDF válido.</summary>
+/// <summary>#41 — laudo de vistoria com fotos em linha incompleta (8 fotos = 3+3+2) gera PDF válido,
+/// inclusive com nomes de arquivo no limite de 200 caracteres (label da foto precisa crescer).</summary>
 public class VistoriaPdfLayoutTests
 {
-    [Fact]
-    public void Gerar_ComFotosEmLinhaIncompleta_GeraPdfValido()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Gerar_ComFotosEmLinhaIncompleta_GeraPdfValido(bool nomeNoLimite)
     {
         var contrato = new Contrato
         {
@@ -44,7 +47,12 @@ public class VistoriaPdfLayoutTests
         };
         vistoria.Itens.Add(new VistoriaItem { Comodo = "Sala", Descricao = "Pintura nova." });
         for (var i = 0; i < 8; i++)
-            vistoria.Fotos.Add(new VistoriaFoto { Ordem = i, NomeArquivo = $"foto-{i + 1}.jpg", StorageKey = $"k/{i}" });
+            vistoria.Fotos.Add(new VistoriaFoto
+            {
+                Ordem = i,
+                NomeArquivo = nomeNoLimite ? new string('a', 200) + ".jpg" : $"foto-{i + 1}.jpg",
+                StorageKey = $"k/{i}"
+            });
 
         var pdf = new VistoriaPdfGenerator(Options.Create(new EmpresaOptions())).Gerar(vistoria);
 

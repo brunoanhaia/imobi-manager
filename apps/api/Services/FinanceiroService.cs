@@ -128,7 +128,13 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         else
         {
             var maxPrefixo = 500 - estorno.Length - 1; // matches Mensalidade.Observacao varchar(500)
-            var prefixo = m.Observacao.Length > maxPrefixo ? m.Observacao[..maxPrefixo].TrimEnd() : m.Observacao;
+            var prefixo = m.Observacao;
+            if (prefixo.Length > maxPrefixo)
+            {
+                // Cut on a rune boundary: half a surrogate pair is invalid UTF-16 and Npgsql rejects the save.
+                var corte = char.IsHighSurrogate(prefixo[maxPrefixo - 1]) ? maxPrefixo - 1 : maxPrefixo;
+                prefixo = prefixo[..corte].TrimEnd();
+            }
             m.Observacao = $"{prefixo} {estorno}";
         }
 

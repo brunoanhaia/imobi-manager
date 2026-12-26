@@ -31,15 +31,14 @@ public class MinioStorage : IFileStorage
     private IMinioClient Client => _client.Value;
 
     /// <summary>
-    /// Production guard: MinIO must use TLS and real credentials instead of shipping silently insecure.
+    /// Production guard: MinIO needs real credentials. TLS is not enforced here because the shipped
+    /// stack keeps MinIO on a private Compose network with no published ports
+    /// (docker-compose.prod.yml); publishing it requires TLS — set Storage__MinioSecure=true and
+    /// terminate TLS in front of it.
     /// </summary>
     public static void ValidateProduction(IConfiguration configuration)
     {
         if (!string.Equals(configuration["Storage:Provider"], "Minio", StringComparison.OrdinalIgnoreCase)) return;
-
-        if (!configuration.GetValue("Storage:MinioSecure", true))
-            throw new InvalidOperationException(
-                "Em produção com Storage:Provider=Minio, Storage:MinioSecure deve ser true (Storage__MinioSecure=true).");
 
         if (string.IsNullOrWhiteSpace(configuration["Storage:MinioAccessKey"]) ||
             string.IsNullOrWhiteSpace(configuration["Storage:MinioSecretKey"]))
@@ -79,31 +78,33 @@ public class MinioStorage : IFileStorage
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = cts.Token;
         var pipe = new Pipe();
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Client.GetObjectAsync(new GetObjectArgs()
-                    .WithBucket(_opts.MinioBucket)
-                    .WithObject(storageKey)
-                    .WithCallbackStream(async (stream, copyCt) =>
-                    {
-                        using var copyCts = CancellationTokenSource.CreateLinkedTokenSource(copyCt, token);
-                        await stream.CopyToAsync(pipe.Writer.AsStream(), copyCts.Token);
-                    }), token);
-                await pipe.Writer.CompleteAsync();
-            }
-            catch (Exception ex)
-            {
-                try { await pipe.Writer.CompleteAsync(ex); } catch { /* consumer already closed the pipe */ }
-            }
-            finally { cts.Dispose(); }
-        });
+        _ = PumpAsync(storageKey, pipe, cts, token);
 
         var contentType = string.IsNullOrWhiteSpace(stat.ContentType) || stat.ContentType == DefaultContentType
             ? FileSignature.ContentTypeForKey(storageKey)
             : stat.ContentType;
         return (new AbortOnDisposeStream(pipe.Reader.AsStream(), cts), contentType);
+    }
+
+    private async Task PumpAsync(string storageKey, Pipe pipe, CancellationTokenSource cts, CancellationToken ct)
+    {
+        try
+        {
+            await Client.GetObjectAsync(new GetObjectArgs()
+                .WithBucket(_opts.MinioBucket)
+                .WithObject(storageKey)
+                .WithCallbackStream(async (stream, copyCt) =>
+                {
+                    using var copyCts = CancellationTokenSource.CreateLinkedTokenSource(copyCt, ct);
+                    await stream.CopyToAsync(pipe.Writer.AsStream(), copyCts.Token);
+                }), ct);
+            await pipe.Writer.CompleteAsync();
+        }
+        catch (Exception ex)
+        {
+            try { await pipe.Writer.CompleteAsync(ex); } catch { /* consumer already closed the pipe */ }
+        }
+        finally { cts.Dispose(); }
     }
 
     public async Task DeleteAsync(string storageKey)

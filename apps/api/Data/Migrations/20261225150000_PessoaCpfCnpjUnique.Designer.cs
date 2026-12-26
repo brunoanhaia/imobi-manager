@@ -11,11 +11,10 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace ImobiManager.Api.Data.Migrations
 {
-    [DbContext(typeof(AppDbContext))]
     [Migration("20261225150000_PessoaCpfCnpjUnique")]
-    partial class PessoaCpfCnpjUnique
+    [DbContext(typeof(AppDbContext))]
+    partial class PessoaCpfCnpjUnique : Migration
     {
-        /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
@@ -652,6 +651,34 @@ namespace ImobiManager.Api.Data.Migrations
                     b.ToTable("mensalidades", (string)null);
                 });
 
+            modelBuilder.Entity("ImobiManager.Api.Domain.NotificationLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("MensalidadeId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MensalidadeId", "Type", "Date")
+                        .IsUnique();
+
+                    b.ToTable("notification_logs", (string)null);
+                });
+
             modelBuilder.Entity("ImobiManager.Api.Domain.Pessoa", b =>
                 {
                     b.Property<int>("Id")
@@ -872,7 +899,8 @@ namespace ImobiManager.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ContratoId", "Tipo");
+                    b.HasIndex("ContratoId", "Tipo")
+                        .IsUnique();
 
                     b.ToTable("vistorias", (string)null);
                 });
@@ -1053,6 +1081,15 @@ namespace ImobiManager.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Contrato");
+                });
+
+            modelBuilder.Entity("ImobiManager.Api.Domain.NotificationLog", b =>
+                {
+                    b.HasOne("ImobiManager.Api.Domain.Mensalidade", null)
+                        .WithMany()
+                        .HasForeignKey("MensalidadeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ImobiManager.Api.Domain.Reajuste", b =>
