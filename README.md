@@ -8,7 +8,7 @@ Sistema interno de gestão imobiliária para **locação**: cadastro de pessoas 
 
 ## Como rodar (desenvolvimento)
 
-Pré-requisitos: **.NET 10 SDK**, **Node 18+**, **Docker** (apenas PostgreSQL — o storage usa disco local por padrão).
+Pré-requisitos: **.NET 10 SDK**, **Node 26+**, **Docker** (apenas PostgreSQL — o storage usa disco local por padrão).
 
 > **Segredos nunca no repositório.** Toda credencial (banco, JWT, token público, MinIO e senhas do seed) vem de variáveis de ambiente, carregadas do `.env` (ignorado pelo Git). O `.env.example` lista todas as chaves.
 
