@@ -13,7 +13,10 @@ services:
       # loopback only: dev database must not be reachable from the host network
       - "127.0.0.1:5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18+ images keep versioned data under /var/lib/postgresql.
+      # Existing pgdata volumes created under /var/lib/postgresql/data: inspect the
+      # active data dir and take a verified backup before recreating this service.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-imobi} -d ${POSTGRES_DB:-imobi_manager}"]
       interval: 5s
@@ -24,9 +27,9 @@ services:
   # local em ./data/storage (funciona sem este serviço); para usar MinIO:
   #   Storage__Provider=Minio
   minio:
-    # Pinned release (mutable :latest is never used). Upstream stopped publishing
-    # community images in late 2025, so this is the last tag on Docker Hub.
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    # PGSTY Silo — maintained drop-in fork of MinIO (community MinIO images are
+    # no longer published); same S3 API, MINIO_* env vars and /data layout.
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     container_name: imobi-minio
     command: server /data --console-address ":9001"
     environment:

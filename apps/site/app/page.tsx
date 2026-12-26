@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FINALIDADE_LABEL, fotoUrl, listarImoveis, precoPrincipal, TIPO_LABEL } from '@/lib/api';
-import { DESCRICAO_PADRAO, EMPRESA, TITULO_PADRAO } from '@/lib/site';
+import { getSiteConfig } from '@/lib/site';
 
-export const revalidate = 60;
-
-export const metadata: Metadata = {
-  alternates: { canonical: '/' },
-  openGraph: {
-    type: 'website',
-    locale: 'pt_BR',
-    url: '/',
-    siteName: EMPRESA,
-    title: TITULO_PADRAO,
-    description: DESCRICAO_PADRAO,
-  },
-};
+export function generateMetadata(): Metadata {
+  const { empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
+  return {
+    alternates: { canonical: '/' },
+    openGraph: {
+      type: 'website',
+      locale: 'pt_BR',
+      url: '/',
+      siteName: empresa,
+      title: tituloPadrao,
+      description: descricaoPadrao,
+    },
+  };
+}
 
 export default async function Home() {
   const destaques = await listarImoveis();

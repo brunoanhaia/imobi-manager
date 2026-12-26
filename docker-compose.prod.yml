@@ -1,0 +1,174 @@
+# Full PRODUCTION stack using pre-built images from GHCR.
+#
+# Basic usage (internal system: PostgreSQL + API + Admin Panel):
+#   cp .env.example .env   # fill in the required secrets and production host settings
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# With public site and/or MinIO (optional profiles):
+#   docker compose -f docker-compose.prod.yml --profile site up -d
+#   docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
+#
+# Updating versions:
+#   # update IMOBI_VERSION in .env (e.g. 0.2.2) and keep the same profiles:
+#   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+#   # (with optional profiles, pass e.g. --profile site --profile minio to both
+#   #  commands, or persist COMPOSE_PROFILES=site,minio in .env)
+#
+# Tip: terminate TLS at a reverse proxy in front of WEB_PORT / SITE_PORT
+# (e.g. Caddy, Traefik, or host Nginx).
+
+name: imobi-manager
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      # PostgreSQL 18+ images keep versioned data under /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  minio:
+    # PGSTY Silo is a drop-in maintained fork of MinIO (community MinIO images
+    # are no longer published); same S3 API, env vars, command and /data layout.
+    # MINIO_ROOT_PASSWORD is required when this profile is enabled (8+ chars), but
+    # :? would also fail the base stack; Compose interpolation is not profile-aware.
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+    profiles: ["minio"]
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-imobi}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+    volumes:
+      - miniodata:/data
+    networks:
+      - internal
+
+  api:
+    image: ghcr.io/brunoanhaia/imobi-manager-api:${IMOBI_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      # Required secrets & host settings (API fails fast in Production when missing).
+      ConnectionStrings__Database: Host=postgres;Port=5432;Database=${POSTGRES_DB:?set POSTGRES_DB in .env};Username=${POSTGRES_USER:?set POSTGRES_USER in .env};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      Jwt__Secret: ${Jwt__Secret:?set Jwt__Secret in .env}
+      # Site token and portal feeds token must be distinct (min 16 chars each).
+      ApiPublica__Token: ${ApiPublica__Token:?set ApiPublica__Token in .env}
+      ApiPublica__TokenFeeds: ${ApiPublica__TokenFeeds:?set ApiPublica__TokenFeeds in .env}
+      ApiPublica__BaseUrl: ${ApiPublica__BaseUrl:?set ApiPublica__BaseUrl in .env (public API origin, e.g. https://api.example.com)}
+      # Required HTTPS browser origin and explicit AllowedHosts (cannot be "*").
+      # Include ";api;127.0.0.1;localhost" in AllowedHosts for Docker internal calls & healthcheck.
+      Cors__Origens__0: ${Cors__Origens__0:?set HTTPS Cors__Origens__0 in .env}
+      AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
+      # Defaults to the pinned web proxy IP on the internal network so per-IP rate limiting works.
+      # Behind an outer TLS proxy before web, that proxy must overwrite both
+      # X-Forwarded-Proto and X-Forwarded-For on every request (never append a
+      # client-supplied chain). Then set ForwardedHeaders__ForwardLimit=2 and add
+      # the outer proxy IP via ForwardedHeaders__KnownProxies__1.
+      ForwardedHeaders__KnownProxies__0: ${ForwardedHeaders__KnownProxies__0:-172.28.0.10}
+      ForwardedHeaders__KnownProxies__1: ${ForwardedHeaders__KnownProxies__1:-}
+      ForwardedHeaders__ForwardLimit: ${ForwardedHeaders__ForwardLimit:-1}
+      # Initial production admin (only used when the users table is empty).
+      # Remove Bootstrap__AdminPassword from .env after the first boot.
+      Bootstrap__AdminEmail: ${Bootstrap__AdminEmail:-admin@imobiliaria.local}
+      Bootstrap__AdminPassword: ${Bootstrap__AdminPassword:-}
+      # Storage (defaults to LocalDisk on a persistent volume; switch to Minio with --profile minio).
+      # Existing deployments with uploads: do not flip Storage__Provider live — stop API
+      # writes, retain both volumes, copy and verify objects before reopening traffic.
+      Storage__Provider: ${Storage__Provider:-LocalDisk}
+      Storage__LocalRoot: /app/data/storage
+      Storage__MinioEndpoint: ${Storage__MinioEndpoint:-minio:9000}
+      Storage__MinioAccessKey: ${Storage__MinioAccessKey:-}
+      Storage__MinioSecretKey: ${Storage__MinioSecretKey:-}
+      Storage__MinioBucket: ${Storage__MinioBucket:-imobi}
+      Storage__MinioSecure: ${Storage__MinioSecure:-false}
+      # Optional integrations.
+      Smtp__Ativo: ${Smtp__Ativo:-false}
+      Smtp__Host: ${Smtp__Host:-}
+      Smtp__Porta: ${Smtp__Porta:-587}
+      Smtp__Usuario: ${Smtp__Usuario:-}
+      Smtp__Senha: ${Smtp__Senha:-}
+      Smtp__Remetente: ${Smtp__Remetente:-nao-responder@imobiliaria.local}
+      Boletos__Ativo: ${Boletos__Ativo:-false}
+      Boletos__Provedor: ${Boletos__Provedor:-Simulado}
+      Boletos__Endpoint: ${Boletos__Endpoint:-}
+      Boletos__ApiKey: ${Boletos__ApiKey:-}
+      Ocr__Ativo: ${Ocr__Ativo:-false}
+      Ocr__Provedor: ${Ocr__Provedor:-}
+      Ocr__Endpoint: ${Ocr__Endpoint:-}
+      Ocr__ApiKey: ${Ocr__ApiKey:-}
+    volumes:
+      - apidata:/app/data/storage
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - internal
+
+  web:
+    image: ghcr.io/brunoanhaia/imobi-manager-web:${IMOBI_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Bound to loopback by default so only a host TLS proxy reaches web;
+      # prevents direct clients from spoofing forwarded headers.
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    networks:
+      internal:
+        ipv4_address: ${WEB_PROXY_IP:-172.28.0.10}
+
+  site:
+    image: ghcr.io/brunoanhaia/imobi-manager-site:${IMOBI_VERSION:-latest}
+    profiles: ["site"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Server-only runtime vars (read on every request, never baked into the image).
+      API_INTERNAL_URL: http://api:8080
+      API_TOKEN: ${ApiPublica__Token:?set ApiPublica__Token in .env}
+      # Set SITE_URL to the deployed public site origin; the fallback is local only.
+      SITE_URL: ${SITE_URL:-${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}}
+      EMPRESA_NOME: ${EMPRESA_NOME:-${NEXT_PUBLIC_EMPRESA_NOME:-Imobiliária Horizonte}}
+      EMPRESA_TELEFONE: ${EMPRESA_TELEFONE:-${NEXT_PUBLIC_EMPRESA_TELEFONE:-(11) 3333-0000}}
+      EMPRESA_EMAIL: ${EMPRESA_EMAIL:-${NEXT_PUBLIC_EMPRESA_EMAIL:-contato@horizonteimoveis.com.br}}
+      EMPRESA_CRECI: ${EMPRESA_CRECI:-${NEXT_PUBLIC_EMPRESA_CRECI:-}}
+      EMPRESA_CNPJ: ${EMPRESA_CNPJ:-${NEXT_PUBLIC_EMPRESA_CNPJ:-}}
+    ports:
+      # Bound to loopback by default so the lead-submission form is only served
+      # through a host TLS-terminating reverse proxy.
+      - "${SITE_BIND_ADDRESS:-127.0.0.1}:${SITE_PORT:-3000}:3000"
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  apidata:
+  miniodata:
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: ${INTERNAL_SUBNET:-172.28.0.0/24}

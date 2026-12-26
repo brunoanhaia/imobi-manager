@@ -12,7 +12,9 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
-  // Fotos vêm do proxy /api/fotos/[id] (Route Handler server-side) — sem otimização remota.
+  // Enables minimal Docker image (node server.js) without the full node_modules tree.
+  output: 'standalone',
+  // Photos come from the /api/fotos/[id] proxy (server-side Route Handler) — no remote optimization.
   images: { unoptimized: true },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];

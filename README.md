@@ -19,6 +19,10 @@ cp .env.example .env
 
 # 1. Banco (lê POSTGRES_* do .env)
 docker compose up -d postgres          # PostgreSQL 19 em localhost:5432
+# Upgrade note: existing dev checkouts whose pgdata volume was initialized under
+# /var/lib/postgresql/data should inspect the active data dir and take a verified
+# backup before recreating the postgres service (mount is now /var/lib/postgresql),
+# and verify the restored cluster before starting the API.
 
 # 2. API — cria o banco se necessário, aplica migrations e semeia a demonstração
 ./scripts/dev-api.sh                    # http://localhost:5080 — docs em /scalar/v1
@@ -51,6 +55,41 @@ sobrescritos por `Seed__AdminEmail`, `Seed__CorretorEmail` e
 `Seed__FinanceiroEmail`.
 
 O seed cria também pessoas (2 proprietários, 2 locatários — um sem documentos, para demonstrar o bloqueio — e 1 fiador), 3 imóveis, 8 cláusulas padrão e um contrato ativo com mensalidades (1 paga, 1 atrasada).
+
+### Production with Docker (GHCR images)
+
+The `imobi-manager-api`, `imobi-manager-web`, and `imobi-manager-site` images are published to **GHCR** by [docker-release.yml](.github/workflows/docker-release.yml) automatically whenever Release Please creates a release (or manually via `workflow_dispatch` / pushing an `imobi-manager-v*` or `v*` tag). Each release also attaches `docker-compose.prod.yml` and `.env.example`.
+
+```bash
+# 1. Download docker-compose.prod.yml and .env.example from the release (or clone the repo)
+cp .env.example .env
+# Fill in POSTGRES_*, Jwt__Secret (min 32 chars), ApiPublica__Token (min 16),
+# ApiPublica__TokenFeeds (distinct from ApiPublica__Token, min 16),
+# ApiPublica__BaseUrl (public API origin reachable by portal crawlers),
+# Cors__Origens__0 (HTTPS origin), AllowedHosts (include ;api;127.0.0.1;localhost),
+# and Bootstrap__AdminPassword (first boot only; remove it afterwards).
+
+# 2. Internal system (PostgreSQL + API + Admin Panel at http://localhost:8080)
+docker compose -f docker-compose.prod.yml up -d
+
+# Optional: include the public site (:3000) and/or MinIO.
+# Before enabling the site profile, set SITE_URL=https://site.example.com for the
+# deployed public site origin (the copied default points to localhost).
+docker compose -f docker-compose.prod.yml --profile site up -d
+docker compose -f docker-compose.prod.yml --profile site --profile minio up -d
+
+# Update version (adjust IMOBI_VERSION in .env; keep any enabled profiles in both
+# pull and up, or set COMPOSE_PROFILES=site / COMPOSE_PROFILES=site,minio in .env)
+docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+# Example with profiles:
+docker compose -f docker-compose.prod.yml --profile site pull && docker compose -f docker-compose.prod.yml --profile site up -d
+```
+
+The `web` container runs **unprivileged Nginx** (port `8080`, bound to `127.0.0.1` by default via `WEB_BIND_ADDRESS` and pinned to `172.28.0.10` on the internal Docker network so the API's `ForwardedHeaders__KnownProxies__0` preserves real client IPs for per-IP rate limiting) and proxies `/api/` to `http://api:8080` — avoiding CORS. If you place an outer TLS-terminating reverse proxy in front of `web`, it **must** overwrite both `X-Forwarded-Proto` and `X-Forwarded-For` on every request (for nginx: `proxy_set_header X-Forwarded-Proto $scheme;` and `proxy_set_header X-Forwarded-For $remote_addr;` — never append to a client-supplied chain); set `ForwardedHeaders__ForwardLimit=2` and configure the outer proxy IP in `ForwardedHeaders__KnownProxies__1` so the API unwraps both hops to the real client IP. If the outer proxy forwards a client-supplied `X-Forwarded-For`, the API trusts the forged leftmost address and per-IP rate limiting and login lockout can be bypassed. Nginx preserves incoming `Host` (including port, falling back to `$host` when absent) and trusts `X-Forwarded-Proto` (`http`/`https`) only from loopback or the default Docker bridge gateway (`172.28.0.1`). If you change `INTERNAL_SUBNET` or place an ingress proxy on another IP, mount a matching `nginx.conf` so `geo $remote_addr $trust_forwarded_proto` trusts only that proxy. The `site` container (Next.js *standalone*) binds to `127.0.0.1` by default via `SITE_BIND_ADDRESS` (serve it through your TLS-terminating reverse proxy so lead submissions do not travel in cleartext) and reads `API_INTERNAL_URL`, `API_TOKEN`, `SITE_URL`, and `EMPRESA_*` at runtime on every request (changes apply on the first response, no rebuild needed) without exposing tokens to the browser; public API fetches keep their `revalidate` cache (60s, sitemap 3600s). When enabling `--profile site`, set `SITE_URL` in `.env` to the deployed site's public origin (e.g. `https://site.example.com`); the copied default (`http://localhost:5175`) would publish localhost URLs in `robots.txt` and `sitemap.xml`.
+
+The optional `minio` profile uses [PGSTY Silo](https://github.com/pgsty/silo) (`docker.io/pgsty/silo`, release tag pinned by digest), a maintained drop-in fork of MinIO — same S3 API, `MINIO_*` env vars and `/data` volume — because community MinIO images are no longer published. Storage still uses the MinIO S3 client/config; set `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` (8+ chars) for the container, matching `Storage__MinioAccessKey`/`Storage__MinioSecretKey`, `Storage__Provider=Minio`, and override `Storage__MinioEndpoint=minio:9000` (`.env.example` sets `localhost:9000` for host-based development, which would override the compose fallback).
+
+> **Migrating an existing deployment from `LocalDisk` to `Minio`:** choosing `Minio` on a fresh installation needs no extra step. On an existing deployment with uploaded documents or photos, flipping `Storage__Provider` does **not** copy existing objects (they stay in the `apidata` volume while the API queries `Minio` using the same keys). Keep both stores intact, stop API writers, copy and verify all referenced objects into the target bucket, and only then reopen traffic. Rolling back after `Minio` accepts new writes requires reconciling those new objects back to `LocalDisk` first.
 
 ### Produção — fail-fast de segurança
 

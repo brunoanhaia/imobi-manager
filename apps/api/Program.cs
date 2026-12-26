@@ -162,11 +162,16 @@ builder.Services.AddCors(o => o.AddPolicy(corsPolicy, p =>
 
 // ============================================================ proxies reversos
 // Only loopback proxies are trusted by default; configure
-// ForwardedHeaders__KnownProxies__0, __1, ... for non-loopback proxies.
+// ForwardedHeaders__KnownProxies__0, __1, ... for non-loopback proxies, and
+// ForwardedHeaders__ForwardLimit when chaining an outer TLS proxy before web.
 var knownProxies = builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [];
+var forwardLimit = int.TryParse(builder.Configuration["ForwardedHeaders:ForwardLimit"], out var parsedLimit) && parsedLimit > 0
+    ? parsedLimit
+    : 1;
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = forwardLimit;
     foreach (var proxy in knownProxies)
         if (IPAddress.TryParse(proxy, out var address))
             o.KnownProxies.Add(address);
@@ -366,6 +371,10 @@ if (!app.Environment.IsEnvironment("Testing"))
             Cron.Daily(8, 0));
     }
 }
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
+    .AllowAnonymous()
+    .DisableRateLimiting();
 
 app.MapControllers();
 app.Run();

@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
-import { CNPJ, CRECI, DESCRICAO_PADRAO, EMAIL, EMPRESA, SITE_URL, TELEFONE, TITULO_PADRAO } from '@/lib/site';
+import { getSiteConfig } from '@/lib/site';
 import './globals.css';
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: TITULO_PADRAO,
-    template: `%s | ${EMPRESA}`,
-  },
-  description: DESCRICAO_PADRAO,
-};
+// Runtime SITE_URL/EMPRESA_* apply on the first response (no prerender/ISR).
+// Server fetches below must set next.revalidate explicitly or hit the API every request.
+export const dynamic = 'force-dynamic';
+
+export function generateMetadata(): Metadata {
+  const { siteUrl, empresa, tituloPadrao, descricaoPadrao } = getSiteConfig();
+  return {
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: tituloPadrao,
+      template: `%s | ${empresa}`,
+    },
+    description: descricaoPadrao,
+  };
+}
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -19,22 +26,23 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const registro = [CRECI && `CRECI ${CRECI}`, CNPJ && `CNPJ ${CNPJ}`].filter(Boolean).join(' · ');
+  const { empresa, telefone, email, creci, cnpj } = getSiteConfig();
+  const registro = [creci && `CRECI ${creci}`, cnpj && `CNPJ ${cnpj}`].filter(Boolean).join(' · ');
   return (
     <html lang="pt-BR">
       <body>
         <header className="site-header">
           <div className="container">
             <Link href="/" className="brand">
-              {EMPRESA.split(' ')[0].toUpperCase()}
+              {empresa.split(' ')[0].toUpperCase()}
               <span>.</span>
             </Link>
             <nav>
               <Link href="/">Início</Link>
               <Link href="/imoveis">Imóveis</Link>
-              <a href={`tel:${TELEFONE.replace(/\D/g, '')}`} aria-label={`Ligar para ${TELEFONE}`}>
+              <a href={`tel:${telefone.replace(/\D/g, '')}`} aria-label={`Ligar para ${telefone}`}>
                 <span className="telefone-curto">Ligar</span>
-                <span className="telefone-completo">{TELEFONE}</span>
+                <span className="telefone-completo">{telefone}</span>
               </a>
             </nav>
           </div>
@@ -45,15 +53,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="site-footer">
           <div className="container">
             <div>
-              <div className="brand" style={{ marginBottom: 6 }}>{EMPRESA}</div>
+              <div className="brand" style={{ marginBottom: 6 }}>{empresa}</div>
               {registro && <div>{registro}</div>}
             </div>
             <div>
-              <div>{TELEFONE}</div>
-              <div>{EMAIL}</div>
+              <div>{telefone}</div>
+              <div>{email}</div>
             </div>
             <div>
-              <div>© {new Date().getFullYear()} {EMPRESA}</div>
+              <div>© {new Date().getFullYear()} {empresa}</div>
               <div style={{ opacity: 0.6 }}>Sistema: Imobi Manager</div>
             </div>
           </div>
