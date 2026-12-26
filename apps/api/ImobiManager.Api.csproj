@@ -25,7 +25,7 @@
     <PackageReference Include="Minio" Version="7.0.0"/>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4"/>
     <PackageReference Include="QuestPDF" Version="2026.9.2"/>
-    <PackageReference Include="Scalar.AspNetCore" Version="3.4.1"/>
+    <PackageReference Include="Scalar.AspNetCore" Version="3.6.0"/>
   </ItemGroup>
   <ItemGroup>
     <!-- Projeto de testes vive em tests/ — fora do compile e dos itens desta API -->
