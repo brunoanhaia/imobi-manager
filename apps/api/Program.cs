@@ -99,6 +99,7 @@ var jwtOptions = new JwtOptions
     ExpiracaoHoras = builder.Configuration.GetValue("Jwt:ExpiracaoHoras", 8)
 };
 builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -30,6 +31,8 @@ public class ApiFixture : WebApplicationFactory<Program>
     private string? _tokenAdmin;
     private readonly object _lock = new();
 
+    public AdjustableClock Clock { get; } = new();
+
     public ApiFixture()
     {
         var nomeBanco = "imobi_test_" + Guid.NewGuid().ToString("N")[..12];
@@ -46,6 +49,7 @@ public class ApiFixture : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing"); // não sobe Hangfire server/jobs (ver Program.cs)
+        builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
         builder.UseSetting("ConnectionStrings:Database", TestConnection);
         builder.UseSetting("Jwt:Secret", JwtSecret);
         builder.UseSetting("ApiPublica:Token", PublicToken);
@@ -138,4 +142,15 @@ public class ApiFixture : WebApplicationFactory<Program>
         resposta.EnsureSuccessStatusCode();
         return await LerJsonAsync(resposta);
     }
+}
+
+/// <summary>Test clock; when unset it delegates to the system clock.</summary>
+public sealed class AdjustableClock : TimeProvider
+{
+    public DateTime? FixedUtcNow { get; set; }
+
+    public override DateTimeOffset GetUtcNow() =>
+        FixedUtcNow is { } utcNow
+            ? new DateTimeOffset(utcNow, TimeSpan.Zero)
+            : DateTimeOffset.UtcNow;
 }

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text;
-using ImobiManager.Api.Domain;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -63,8 +62,18 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         var financeiro = await _api.ClienteAutenticadoAsync(ApiFixture.EmailFinanceiro, ApiFixture.SenhaFinanceiro);
 
         // Emite PIX para a mensalidade atrasada do seed (id 2).
-        var emissao = await financeiro.PostAsync("/api/mensalidades/2/cobranca",
-            ApiFixture.Json(new { via = "pix" }));
+        var referenceDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        _api.Clock.FixedUtcNow = referenceDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        HttpResponseMessage emissao;
+        try
+        {
+            emissao = await financeiro.PostAsync("/api/mensalidades/2/cobranca",
+                ApiFixture.Json(new { via = "pix" }));
+        }
+        finally
+        {
+            _api.Clock.FixedUtcNow = null;
+        }
         Assert.Equal(HttpStatusCode.OK, emissao.StatusCode);
         var cobranca = await ApiFixture.LerJsonAsync(emissao);
 
@@ -73,9 +82,13 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         Assert.StartsWith("000201", cobranca.GetProperty("pixCopiaECola").GetString());
         Assert.Contains("SIMULADA-NAO-PAGAVEL", cobranca.GetProperty("pixCopiaECola").GetString());
         var vencimento = DateOnly.Parse(cobranca.GetProperty("vencimento").GetString()!);
-        var (dias, multa, juros) = Mora.Calcular(vencimento, 3070m, DateOnly.FromDateTime(DateTime.UtcNow));
+        // Independent expectation from the contract rates: 10% penalty + 1%/month pro rata die.
+        const decimal principal = 3070m;
+        var dias = referenceDate.DayNumber - vencimento.DayNumber;
+        var multa = Math.Round(principal * 0.10m, 2, MidpointRounding.AwayFromZero);
+        var juros = Math.Round(principal * 0.01m * dias / 30m, 2, MidpointRounding.AwayFromZero);
         Assert.True(dias > 0, "seed installment 2 should be overdue");
-        Assert.Equal(3070m + multa + juros, cobranca.GetProperty("valor").GetDecimal());
+        Assert.Equal(principal + multa + juros, cobranca.GetProperty("valor").GetDecimal());
 
         // A baixa marca a cobrança como paga; o estorno devolve.
         await financeiro.PostAsync("/api/mensalidades/2/baixar", ApiFixture.Json(new { formaPagamento = "pix" }));
