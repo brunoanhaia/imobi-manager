@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,15 +29,22 @@ public class ApiFixture : WebApplicationFactory<Program>
     public static readonly string SenhaCorretora = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
     public static readonly string SenhaFinanceiro = "test-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
+    private const string DatabasePrefix = "imobi_test_";
+
+    /// <summary>Only fixture-created databases match; manual/QA databases are never dropped.</summary>
+    private static readonly Regex FixtureDatabaseName = new(@"^imobi_test_[0-9a-f]{12}$");
+
     private string? _tokenAdmin;
     private readonly object _lock = new();
+    private readonly string _databaseName;
+    private int _cleanupStarted;
 
     public AdjustableClock Clock { get; } = new();
 
     public ApiFixture()
     {
-        var nomeBanco = "imobi_test_" + Guid.NewGuid().ToString("N")[..12];
-        var builder = new NpgsqlConnectionStringBuilder(BaseConnectionString) { Database = nomeBanco };
+        _databaseName = DatabasePrefix + Guid.NewGuid().ToString("N")[..12];
+        var builder = new NpgsqlConnectionStringBuilder(BaseConnectionString) { Database = _databaseName };
         TestConnection = builder.ConnectionString;
     }
 
@@ -60,6 +68,70 @@ public class ApiFixture : WebApplicationFactory<Program>
     }
 
     public HttpClient Client() => CreateClient();
+
+    public string DatabaseName => _databaseName;
+
+    /// <summary>Disposes the host (and its connection pools) first, then drops the fixture database.</summary>
+    public override async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await base.DisposeAsync();
+        }
+        finally
+        {
+            // Cleanup on its own thread so a failing host disposal cannot skip the drop, and the
+            // drop never has to resume on a blocked synchronization context.
+            await Task.Run(DropOwnDatabaseAsync);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing) Task.Run(DropOwnDatabaseAsync).GetAwaiter().GetResult();
+        }
+    }
+
+    private Task DropOwnDatabaseAsync() =>
+        Interlocked.Exchange(ref _cleanupStarted, 1) != 0
+            ? Task.CompletedTask
+            : DropDatabaseAsync(TestConnection);
+
+    /// <summary>
+    /// Drops a test database created by this fixture. Connection strings naming any other
+    /// database (for example leftover manual/QA databases) are ignored.
+    /// </summary>
+    internal static async Task DropDatabaseAsync(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var database = builder.Database;
+        if (string.IsNullOrEmpty(database) || !FixtureDatabaseName.IsMatch(database)) return;
+
+        builder.Database = "postgres";
+        await using var connection = new NpgsqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        // WITH (FORCE) terminates the fixture's pooled/background sessions, so one command is enough.
+        await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    internal static async Task<bool> DatabaseExistsAsync(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var database = builder.Database;
+        builder.Database = "postgres";
+        await using var connection = new NpgsqlConnection(builder.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @name", connection);
+        command.Parameters.AddWithValue("name", database!);
+        return await command.ExecuteScalarAsync() is not null;
+    }
 
     /// <summary>Cliente da API pública com o token do site no header X-Api-Token.</summary>
     public HttpClient ClienteSite()
