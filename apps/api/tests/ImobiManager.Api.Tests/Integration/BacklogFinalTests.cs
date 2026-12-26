@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using ImobiManager.Api.Domain;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -71,7 +72,10 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         Assert.Equal("Simulado", cobranca.GetProperty("provedor").GetString());
         Assert.StartsWith("000201", cobranca.GetProperty("pixCopiaECola").GetString());
         Assert.Contains("SIMULADA-NAO-PAGAVEL", cobranca.GetProperty("pixCopiaECola").GetString());
-        Assert.Equal(3423.05m, cobranca.GetProperty("valor").GetDecimal()); // 3070 + 307 penalty + 46.05 interest
+        var vencimento = DateOnly.Parse(cobranca.GetProperty("vencimento").GetString()!);
+        var (dias, multa, juros) = Mora.Calcular(vencimento, 3070m, DateOnly.FromDateTime(DateTime.UtcNow));
+        Assert.True(dias > 0, "seed installment 2 should be overdue");
+        Assert.Equal(3070m + multa + juros, cobranca.GetProperty("valor").GetDecimal());
 
         // A baixa marca a cobrança como paga; o estorno devolve.
         await financeiro.PostAsync("/api/mensalidades/2/baixar", ApiFixture.Json(new { formaPagamento = "pix" }));
