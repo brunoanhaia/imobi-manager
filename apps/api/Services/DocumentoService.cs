@@ -166,11 +166,15 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
 
     public async Task<DocumentoDto> AnalisarAsync(int documentoId, AnaliseDocumentoDto dto)
     {
-        if (!Enum.IsDefined(dto.Status)) throw new ValidationException("Status do documento inválido.");
+        if (dto.Status is not (DocumentoStatus.Aprovado or DocumentoStatus.Rejeitado))
+            throw new ValidationException("A análise deve aprovar ou rejeitar o documento.");
         var d = await db.Documentos.FirstOrDefaultAsync(x => x.Id == documentoId)
             ?? throw new NotFoundException("Documento não encontrado.");
         if (d.Status == DocumentoStatus.Aprovado)
             throw new ConflictException("Documento já aprovado. Envie um novo documento se necessário.");
+        if (dto.Status == DocumentoStatus.Aprovado && d.Validade.HasValue &&
+            d.Validade.Value < DateOnly.FromDateTime(DateTime.UtcNow))
+            throw new ValidationException("Documento vencido não pode ser aprovado. Solicite um novo envio.");
 
         d.Status = dto.Status;
         d.ObservacaoAnalise = string.IsNullOrWhiteSpace(dto.Observacao) ? null : dto.Observacao.Trim();
@@ -181,21 +185,29 @@ public class DocumentoService(AppDbContext db, IFileStorage storage, ICurrentUse
     }
 
     /// <summary>Download com trilha de auditoria (LGPD).</summary>
-    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> BaixarAsync(int documentoId)
+    public async Task<(Stream Stream, string ContentType, string NomeArquivo)> BaixarAsync(int documentoId, CancellationToken ct = default)
     {
-        var d = await db.Documentos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == documentoId)
+        var d = await db.Documentos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == documentoId, ct)
             ?? throw new NotFoundException("Documento não encontrado.");
 
-        var (stream, contentType) = await storage.OpenReadAsync(d.StorageKey);
+        var (stream, contentType) = await storage.OpenReadAsync(d.StorageKey, ct);
 
-        db.DocumentoAcessos.Add(new DocumentoAcesso
+        try
         {
-            DocumentoId = documentoId,
-            UsuarioId = currentUser.Id,
-            UsuarioNome = currentUser.Nome,
-            Acao = DocumentoAcaoAcesso.Download
-        });
-        await db.SaveChangesAsync();
+            db.DocumentoAcessos.Add(new DocumentoAcesso
+            {
+                DocumentoId = documentoId,
+                UsuarioId = currentUser.Id,
+                UsuarioNome = currentUser.Nome,
+                Acao = DocumentoAcaoAcesso.Download
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
 
         return (stream, contentType, d.NomeArquivoOriginal);
     }

@@ -147,9 +147,9 @@ public class ApiPublicaController(
     /// <summary>Foto pública (usada pelo site e pelos feeds dos portais).</summary>
     [PublicaEscopo(PublicaEscopo.Qualquer)]
     [HttpGet("fotos/{fotoId:int}")]
-    public async Task<IActionResult> Foto(int fotoId)
+    public async Task<IActionResult> Foto(int fotoId, CancellationToken ct)
     {
-        var (stream, contentType, publicavel) = await publica.ObterFotoPublicaAsync(fotoId);
+        var (stream, contentType, publicavel) = await publica.ObterFotoPublicaAsync(fotoId, ct);
         if (!publicavel) throw new NotFoundException("Foto não disponível publicamente.");
         return File(stream, contentType);
     }

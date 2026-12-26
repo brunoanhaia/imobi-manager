@@ -96,6 +96,7 @@ services:
       Storage__MinioAccessKey: ${Storage__MinioAccessKey:-}
       Storage__MinioSecretKey: ${Storage__MinioSecretKey:-}
       Storage__MinioBucket: ${Storage__MinioBucket:-imobi}
+      # MinIO stays on the internal Compose network (no published ports); flip to true if you expose it behind TLS.
       Storage__MinioSecure: ${Storage__MinioSecure:-false}
       # Optional integrations.
       Smtp__Ativo: ${Smtp__Ativo:-false}

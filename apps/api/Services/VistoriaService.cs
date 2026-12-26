@@ -5,6 +5,7 @@ using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Pdf;
 using ImobiManager.Api.Storage;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -45,10 +46,10 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             throw new ValidationException("Cada item precisa de cômodo e descrição.");
         if (dto.Itens.GroupBy(i => i.Comodo.Trim(), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
             throw new ValidationException("Cada cômodo deve aparecer uma única vez no laudo.");
-        if (dto.Tipo == VistoriaTipo.Entrada && dto.Data < contrato.DataInicio)
-            throw new ValidationException("A vistoria de entrada não pode ser anterior ao início do contrato.");
-        if (dto.Tipo == VistoriaTipo.Saida && dto.Data > DateOnly.FromDateTime(DateTime.UtcNow))
-            throw new ValidationException("A vistoria de saída não pode ser agendada no futuro.");
+        if (dto.Tipo == VistoriaTipo.Entrada && contrato.Status != ContratoStatus.Ativo)
+            throw new ConflictException("A vistoria de entrada só pode ser agendada em contrato ativo.");
+        if (dto.Data < contrato.DataInicio)
+            throw new ValidationException("A vistoria não pode ser anterior ao início do contrato.");
 
         var vistoria = new Vistoria
         {
@@ -66,7 +67,18 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         };
 
         db.Vistorias.Add(vistoria);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_vistorias_ContratoId_Tipo"
+        })
+        {
+            throw new ConflictException("Já existe uma vistoria deste tipo para o contrato.");
+        }
         return await ObterAsync(vistoria.Id);
     }
 
@@ -78,6 +90,8 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
 
         if (vistoria.Status == VistoriaStatus.Realizada)
             throw new ConflictException("A vistoria já foi realizada.");
+        if (vistoria.Data > DateOnly.FromDateTime(DateTime.UtcNow))
+            throw new ConflictException("A vistoria não pode ser realizada antes da data agendada.");
 
         if (!string.IsNullOrWhiteSpace(dto.ObservacoesGerais))
             vistoria.ObservacoesGerais = dto.ObservacoesGerais.Trim();
@@ -93,8 +107,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
     /// <summary>Anexa fotos ao laudo (mesmas regras das fotos de imóvel).</summary>
     public async Task<List<VistoriaFotoDto>> AdicionarFotosAsync(int vistoriaId, List<IFormFile> arquivos)
     {
-        var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
+        var status = await db.Vistorias.AsNoTracking()
+            .Where(v => v.Id == vistoriaId).Select(v => (VistoriaStatus?)v.Status).FirstOrDefaultAsync()
             ?? throw new NotFoundException("Vistoria não encontrada.");
+        if (status == VistoriaStatus.Realizada)
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
         if (arquivos.Count == 0) throw new ValidationException("Nenhuma foto enviada.");
         if (arquivos.Count > MaxFotosPorLote)
             throw new ValidationException($"Envie no máximo {MaxFotosPorLote} fotos por vez.");
@@ -106,6 +123,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
             var (content, kind) = await FileSignature.ValidateAsync(arquivo, FileSignature.PhotoKinds, TamanhoMaxFotoBytes);
             validados.Add((content, kind, FileSignature.SafeDisplayName(arquivo.FileName)));
         }
+
+        var vistoria = await db.Vistorias.Include(v => v.Fotos).FirstOrDefaultAsync(v => v.Id == vistoriaId)
+            ?? throw new NotFoundException("Vistoria não encontrada.");
+        if (vistoria.Status == VistoriaStatus.Realizada)
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
 
         var ordemBase = vistoria.Fotos.Count == 0 ? 0 : vistoria.Fotos.Max(f => f.Ordem) + 1;
         var novas = new List<VistoriaFoto>();
@@ -132,6 +154,12 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
 
             await db.SaveChangesAsync();
         }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
+        {
+            // DB trigger closes the race between this upload and RealizarAsync.
+            await storage.DeleteAllQuietlyAsync(savedKeys);
+            throw new ConflictException("Não é possível anexar fotos a uma vistoria já realizada.");
+        }
         catch
         {
             // A failed DB save must not leave files behind in storage.
@@ -152,11 +180,11 @@ public class VistoriaService(AppDbContext db, IFileStorage storage, VistoriaPdfG
         return pdf.Gerar(vistoria);
     }
 
-    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId, CancellationToken ct = default)
     {
-        var foto = await db.VistoriaFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
+        var foto = await db.VistoriaFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId, ct)
             ?? throw new NotFoundException("Foto não encontrada.");
-        return await storage.OpenReadAsync(foto.StorageKey);
+        return await storage.OpenReadAsync(foto.StorageKey, ct);
     }
 
     private IQueryable<Vistoria> QueryCompleta() => db.Vistorias.AsNoTracking()

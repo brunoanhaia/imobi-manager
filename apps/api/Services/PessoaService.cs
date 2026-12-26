@@ -3,6 +3,7 @@ using ImobiManager.Api.Data;
 using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -65,7 +66,7 @@ public class PessoaService(AppDbContext db)
         Aplicar(pessoa, dto);
         Validar(pessoa);
         db.Pessoas.Add(pessoa);
-        await db.SaveChangesAsync();
+        await SalvarComCpfUnicoAsync();
         return await ObterAsync(pessoa.Id);
     }
 
@@ -75,8 +76,24 @@ public class PessoaService(AppDbContext db)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         Aplicar(pessoa, dto);
         Validar(pessoa);
-        await db.SaveChangesAsync();
+        await SalvarComCpfUnicoAsync();
         return await ObterAsync(pessoa.Id);
+    }
+
+    private async Task SalvarComCpfUnicoAsync()
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_pessoas_CpfCnpj"
+        })
+        {
+            throw new ConflictException("Já existe uma pessoa cadastrada com este CPF/CNPJ.");
+        }
     }
 
     /// <summary>Soft delete — bloqueado se a pessoa for parte de contrato ativo.</summary>
@@ -86,6 +103,8 @@ public class PessoaService(AppDbContext db)
             ?? throw new NotFoundException("Pessoa não encontrada.");
         if (await db.ContratoPartes.AnyAsync(cp => cp.PessoaId == id && cp.Contrato!.Status == ContratoStatus.Ativo))
             throw new ConflictException("A pessoa é parte de um contrato ativo e não pode ser desativada.");
+        if (await db.Imoveis.AnyAsync(i => i.ProprietarioId == id && i.Contratos.Any(c => c.Status == ContratoStatus.Ativo)))
+            throw new ConflictException("A pessoa é proprietária de imóvel com contrato ativo e não pode ser desativada.");
         pessoa.Ativo = false;
         await db.SaveChangesAsync();
     }

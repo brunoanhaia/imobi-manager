@@ -100,8 +100,11 @@ Production also requires `Cors__Origens__0` (an HTTPS web origin; add `Cors__Ori
 A API **não inicia** sem `Jwt__Secret` (mínimo 32 caracteres), `ApiPublica__Token`
 (mínimo 16), `ApiPublica__TokenFeeds` (mínimo 16, diferente do token do site) e `ConnectionStrings__Database`. Em `Production`, esses valores
 precisam vir explicitamente de variáveis de ambiente — não há fallback no código.
-Storage: `Storage__Provider=Minio` + credenciais. Ex.: rodando em container com TLS
-terminado em reverse proxy.
+Storage: `Storage__Provider=Minio` + credentials (`Storage__MinioAccessKey`/`Storage__MinioSecretKey`);
+em `Production` a API recusa subir sem credenciais. O `docker-compose.prod.yml` mantém o MinIO
+apenas na rede interna do Compose, sem TLS (`Storage__MinioSecure=false`). Se você publicar o
+MinIO, ponha TLS na frente e use `Storage__MinioSecure=true` (local dev MinIO também é HTTP, ver
+`appsettings.Development.json`/`.env.example`).
 
 **Admin inicial**: banco novo de produção não recebe dados de demonstração. O
 primeiro Admin é criado no startup quando a tabela de usuários está vazia e
@@ -109,6 +112,15 @@ primeiro Admin é criado no startup quando a tabela de usuários está vazia e
 em `Bootstrap__AdminEmail` (padrão `admin@imobiliaria.local`). Remova
 `Bootstrap__AdminPassword` do ambiente depois do primeiro boot. Sem ele, a API
 loga um aviso de que não há usuários.
+
+### Database upgrade — unique indexes
+
+Migrations `PessoaCpfCnpjUnique` and `VistoriaContratoTipoUnique` create unique indexes on `pessoas("CpfCnpj")` (filtered by `IS NOT NULL`) and `vistorias("ContratoId", "Tipo")`. `VistoriaFotosTrigger` adds a trigger rejecting photo inserts for realized vistorias (the app still returns 409). If legacy rows contain duplicates, the migration aborts with a duplicate-group count (rollback) — fix/merge the duplicate rows and restart. Pre-check:
+
+```sql
+SELECT "CpfCnpj", count(*) FROM pessoas WHERE "CpfCnpj" IS NOT NULL GROUP BY 1 HAVING count(*) > 1;
+SELECT "ContratoId", "Tipo", count(*) FROM vistorias GROUP BY 1, 2 HAVING count(*) > 1;
+```
 
 ## Arquitetura (resumo — detalhes em `docs/requisitos.md`)
 

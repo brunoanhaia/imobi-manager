@@ -4,6 +4,7 @@ using ImobiManager.Api.Domain;
 using ImobiManager.Api.Dtos;
 using ImobiManager.Api.Storage;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ImobiManager.Api.Services;
 
@@ -73,6 +74,7 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
 
     public async Task<ImovelDto> CriarAsync(CreateUpdateImovelDto dto)
     {
+        await GarantirProprietarioAsync(dto.ProprietarioId);
         var imovel = new Imovel();
         Aplicar(imovel, dto);
         imovel.Codigo = await ProximoCodigoAsync();
@@ -87,9 +89,33 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
     {
         var imovel = await db.Imoveis.FirstOrDefaultAsync(i => i.Id == id)
             ?? throw new NotFoundException("Imóvel não encontrado.");
+        if (imovel.ProprietarioId != dto.ProprietarioId)
+        {
+            // Changing the owner with contracts in place would rewrite historical fiscal reports.
+            if (await db.Contratos.AnyAsync(c => c.ImovelId == id))
+                throw new ConflictException("Não é possível alterar o proprietário de um imóvel com contratos vinculados.");
+            await GarantirProprietarioAsync(dto.ProprietarioId);
+        }
+        if (imovel.Status == StatusImovel.Locado && dto.Finalidade == FinalidadeImovel.Venda)
+            throw new ConflictException("Imóvel locado não pode ter finalidade Venda.");
         Aplicar(imovel, dto);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation })
+        {
+            // DB trigger closes the race with contract creation (ImovelProprietarioContratosLock).
+            throw new ConflictException("Não é possível alterar o proprietário de um imóvel com contratos vinculados.");
+        }
         return await ObterAsync(id);
+    }
+
+    private async Task GarantirProprietarioAsync(int proprietarioId)
+    {
+        var proprietario = await db.Pessoas.AsNoTracking().FirstOrDefaultAsync(p => p.Id == proprietarioId)
+            ?? throw new ValidationException("Proprietário inexistente.");
+        if (!proprietario.Ativo) throw new ValidationException("Proprietário inativo.");
     }
 
     public async Task<List<FotoDto>> AdicionarFotosAsync(int imovelId, List<IFormFile> arquivos)
@@ -164,10 +190,11 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         var foto = await db.ImovelFotos.FirstOrDefaultAsync(f => f.Id == fotoId && f.ImovelId == imovelId)
             ?? throw new NotFoundException("Foto não encontrada neste imóvel.");
 
-        try { await storage.DeleteAsync(foto.StorageKey); } catch { /* arquivo órfão não bloqueia a exclusão */ }
-
         db.ImovelFotos.Remove(foto);
         await db.SaveChangesAsync();
+
+        // Delete the blob only after the row is committed, so a DB failure never breaks the reference.
+        try { await storage.DeleteAsync(foto.StorageKey); } catch { /* arquivo órfão não bloqueia a exclusão */ }
 
         // Se a capa foi removida, promove a próxima.
         var restantes = await db.ImovelFotos.Where(f => f.ImovelId == imovelId).OrderBy(f => f.Ordem).ToListAsync();
@@ -178,11 +205,11 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         }
     }
 
-    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType)> ObterFotoAsync(int fotoId, CancellationToken ct = default)
     {
-        var foto = await db.ImovelFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId)
+        var foto = await db.ImovelFotos.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fotoId, ct)
             ?? throw new NotFoundException("Foto não encontrada.");
-        return await storage.OpenReadAsync(foto.StorageKey);
+        return await storage.OpenReadAsync(foto.StorageKey, ct);
     }
 
     private async Task<string> ProximoCodigoAsync()
@@ -195,6 +222,15 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
     {
         if (!Enum.IsDefined(dto.TipoImovel) || !Enum.IsDefined(dto.Finalidade))
             throw new ValidationException("Tipo ou finalidade do imóvel inválidos.");
+        if (string.IsNullOrWhiteSpace(dto.Logradouro) || string.IsNullOrWhiteSpace(dto.Numero)
+            || string.IsNullOrWhiteSpace(dto.Bairro) || string.IsNullOrWhiteSpace(dto.Cidade)
+            || string.IsNullOrWhiteSpace(dto.Cep))
+            throw new ValidationException("Logradouro, número, bairro, cidade e CEP são obrigatórios.");
+        if (dto.Uf.Trim().Length != 2)
+            throw new ValidationException("A UF deve ter 2 caracteres.");
+        if (dto.Quartos < 0 || dto.Banheiros < 0 || dto.Vagas < 0 || dto.AreaUtil < 0 || dto.AreaTotal < 0
+            || dto.ValorAluguel < 0 || dto.ValorCondominio < 0 || dto.ValorIptu < 0 || dto.ValorVenda < 0)
+            throw new ValidationException("Valores e medidas não podem ser negativos.");
         i.TipoImovel = dto.TipoImovel;
         i.ProprietarioId = dto.ProprietarioId;
         i.Finalidade = dto.Finalidade;
@@ -205,7 +241,7 @@ public class ImovelService(AppDbContext db, IFileStorage storage)
         i.Bairro = dto.Bairro.Trim();
         i.Cidade = dto.Cidade.Trim();
         i.Uf = dto.Uf.Trim().ToUpper();
-        i.Cep = NuloSeVazio(dto.Cep);
+        i.Cep = dto.Cep.Trim();
         i.CondominioNome = NuloSeVazio(dto.CondominioNome);
         i.Quartos = dto.Quartos;
         i.Banheiros = dto.Banheiros;

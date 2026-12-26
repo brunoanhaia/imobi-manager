@@ -9,7 +9,7 @@ public interface IFileStorage
     /// <summary>Salva o stream e retorna a chave de armazenamento.</summary>
     Task<string> SaveAsync(string prefixo, string nomeArquivo, Stream conteudo, string contentType);
 
-    Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey);
+    Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey, CancellationToken ct = default);
 
     Task DeleteAsync(string storageKey);
 

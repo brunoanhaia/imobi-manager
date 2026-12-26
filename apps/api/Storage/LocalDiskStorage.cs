@@ -11,7 +11,7 @@ public class StorageOptions
     public string MinioEndpoint { get; set; } = "localhost:9000";
     public string MinioAccessKey { get; set; } = string.Empty;
     public string MinioSecretKey { get; set; } = string.Empty;
-    public bool MinioSecure { get; set; } = false;
+    public bool MinioSecure { get; set; } = true;
     public string MinioBucket { get; set; } = "imobi";
 }
 
@@ -47,8 +47,9 @@ public class LocalDiskStorage(IOptions<StorageOptions> options) : IFileStorage
         return key;
     }
 
-    public Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey)
+    public Task<(Stream Stream, string ContentType)> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var path = FullPath(storageKey);
         if (!File.Exists(path)) throw new NotFoundException("Arquivo não encontrado no armazenamento.");
         return Task.FromResult<(Stream, string)>((File.OpenRead(path), FileSignature.ContentTypeForKey(storageKey)));

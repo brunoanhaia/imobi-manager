@@ -55,9 +55,9 @@ public class DocumentosController(DocumentoService service, AppDbContext db, Ocr
     /// <summary>Download com trilha de auditoria LGPD (RF-DOC-06).</summary>
     [HttpGet("{id:int}/download")]
     [Authorize(Roles = "Admin,Corretor")]
-    public async Task<IActionResult> Download(int id)
+    public async Task<IActionResult> Download(int id, CancellationToken ct)
     {
-        var (stream, contentType, _) = await service.BaixarAsync(id);
+        var (stream, contentType, _) = await service.BaixarAsync(id, ct);
 
         // RNF-SEG-03: nome determinístico — nunca reflete o nome original do upload.
         var extensao = FileSignature.ExtensionForContentType(contentType);

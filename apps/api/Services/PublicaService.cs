@@ -94,11 +94,11 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
     /// Foto de imóvel publicado em QUALQUER canal (site, Zap/VivaReal ou OLX) —
     /// os crawlers dos portais leem as URLs do feed.
     /// </summary>
-    public async Task<(Stream Stream, string ContentType, bool Publicavel)> ObterFotoPublicaAsync(int fotoId)
+    public async Task<(Stream Stream, string ContentType, bool Publicavel)> ObterFotoPublicaAsync(int fotoId, CancellationToken ct = default)
     {
         var foto = await db.ImovelFotos.AsNoTracking()
             .Include(f => f.Imovel)
-            .FirstOrDefaultAsync(f => f.Id == fotoId);
+            .FirstOrDefaultAsync(f => f.Id == fotoId, ct);
 
         if (foto?.Imovel is null) return (Stream.Null, string.Empty, false);
 
@@ -106,7 +106,7 @@ public class PublicaService(AppDbContext db, IFileStorage storage)
             && (foto.Imovel.PublicarSite || foto.Imovel.PublicarZapVivaReal || foto.Imovel.PublicarOlx);
         if (!publicavel) return (Stream.Null, string.Empty, false);
 
-        var (stream, contentType) = await storage.OpenReadAsync(foto.StorageKey);
+        var (stream, contentType) = await storage.OpenReadAsync(foto.StorageKey, ct);
         return (stream, contentType, true);
     }
 }

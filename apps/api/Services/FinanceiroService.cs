@@ -76,10 +76,12 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
         var dataPagamento = dto.DataPagamento ?? hoje;
         if (dataPagamento > hoje)
             throw new ValidationException("A data de pagamento não pode ser futura.");
+        if (dataPagamento < m.Contrato!.DataInicio)
+            throw new ValidationException("A data de pagamento não pode ser anterior ao início do contrato.");
 
         var amountPaid = FinancialCalculator.Round(dto.ValorPago ?? m.ValorTotal);
-        if (amountPaid <= 0)
-            throw new ValidationException("O valor pago deve ser maior que zero.");
+        if (amountPaid < m.ValorTotal)
+            throw new ValidationException("A baixa exige quitação integral: o valor pago deve cobrir o total da mensalidade.");
 
         m.Status = MensalidadeStatus.Pago;
         m.DataPagamento = dataPagamento;
@@ -108,15 +110,36 @@ public class FinanceiroService(AppDbContext db, ReciboPdfGenerator reciboGenerat
             throw new ConflictException("Apenas mensalidades pagas podem ser estornadas.");
 
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
-        m.Status = m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
+        var rescisao = m.Contrato!.DataEncerramentoEfetiva;
+        var competenciaRescisao = rescisao.HasValue
+            ? new DateOnly(rescisao.Value.Year, rescisao.Value.Month, 1)
+            : (DateOnly?)null;
+        var mensalidadeCancelada = competenciaRescisao.HasValue && m.Competencia > competenciaRescisao.Value;
+        m.Status = mensalidadeCancelada
+            ? MensalidadeStatus.Cancelada
+            : m.Vencimento < hoje ? MensalidadeStatus.Atrasado : MensalidadeStatus.Pendente;
         m.DataPagamento = null;
         m.ValorPago = null;
         m.FormaPagamento = null;
         m.BaixadoPorId = null;
-        m.Observacao = $"Estornado em {hoje:dd/MM/yyyy}.";
+        var estorno = $"Estornado em {hoje:dd/MM/yyyy}.";
+        if (string.IsNullOrWhiteSpace(m.Observacao))
+            m.Observacao = estorno;
+        else
+        {
+            var maxPrefixo = 500 - estorno.Length - 1; // matches Mensalidade.Observacao varchar(500)
+            var prefixo = m.Observacao;
+            if (prefixo.Length > maxPrefixo)
+            {
+                // Cut on a rune boundary: half a surrogate pair is invalid UTF-16 and Npgsql rejects the save.
+                var corte = char.IsHighSurrogate(prefixo[maxPrefixo - 1]) ? maxPrefixo - 1 : maxPrefixo;
+                prefixo = prefixo[..corte].TrimEnd();
+            }
+            m.Observacao = $"{prefixo} {estorno}";
+        }
 
-        // B2 — estorno devolve as cobranças ao estado emitida.
-        await CobrancaService.EstornarAsync(db, id);
+        // B2 — estorno devolve as cobranças ao estado emitida (ou cancela quando a mensalidade foi cancelada).
+        await CobrancaService.EstornarAsync(db, id, mensalidadeCancelada);
 
         await db.SaveChangesAsync();
         return ToDto(m);

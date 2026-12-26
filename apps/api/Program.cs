@@ -76,6 +76,7 @@ if (builder.Environment.IsProduction())
     if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ApiPublica__TokenFeeds")))
         throw new InvalidOperationException(
             "Em produção o token dos feeds deve vir da variável de ambiente ApiPublica__TokenFeeds.");
+    MinioStorage.ValidateProduction(builder.Configuration);
     var origensProducao = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
     if (origensProducao.Length == 0 || origensProducao.Any(o =>
             !Uri.TryCreate(o, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps))
