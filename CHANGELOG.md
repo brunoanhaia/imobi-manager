@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/orih-labs/imobi-manager/compare/imobi-manager-v0.3.0...imobi-manager-v0.3.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **api:** harden storage, validation and state transitions ([#19](https://github.com/orih-labs/imobi-manager/issues/19), [#26](https://github.com/orih-labs/imobi-manager/issues/26), [#39](https://github.com/orih-labs/imobi-manager/issues/39), [#40](https://github.com/orih-labs/imobi-manager/issues/40), [#41](https://github.com/orih-labs/imobi-manager/issues/41), [#43](https://github.com/orih-labs/imobi-manager/issues/43)) ([#98](https://github.com/orih-labs/imobi-manager/issues/98)) ([2e2781d](https://github.com/orih-labs/imobi-manager/commit/2e2781d34914c54c5f1f71e2a07f58f3be00b8b3))
+
 ## [0.3.0](https://github.com/brunoanhaia/imobi-manager/compare/imobi-manager-v0.2.2...imobi-manager-v0.3.0) (2026-12-26)
 
 
