@@ -74,14 +74,28 @@ public class ApiFixture : WebApplicationFactory<Program>
     /// <summary>Disposes the host (and its connection pools) first, then drops the fixture database.</summary>
     public override async ValueTask DisposeAsync()
     {
-        await base.DisposeAsync();
-        await DropOwnDatabaseAsync();
+        try
+        {
+            await base.DisposeAsync();
+        }
+        finally
+        {
+            // Cleanup on its own thread so a failing host disposal cannot skip the drop, and the
+            // drop never has to resume on a blocked synchronization context.
+            await Task.Run(DropOwnDatabaseAsync);
+        }
     }
 
     protected override void Dispose(bool disposing)
     {
-        base.Dispose(disposing);
-        if (disposing) DropOwnDatabaseAsync().GetAwaiter().GetResult();
+        try
+        {
+            base.Dispose(disposing);
+        }
+        finally
+        {
+            if (disposing) Task.Run(DropOwnDatabaseAsync).GetAwaiter().GetResult();
+        }
     }
 
     private Task DropOwnDatabaseAsync() =>
