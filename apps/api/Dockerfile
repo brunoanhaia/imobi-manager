@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore only the .csproj first to maximize Docker layer caching.
@@ -9,7 +9,7 @@ COPY . ./
 RUN dotnet publish ImobiManager.Api.csproj -c Release -o /app/publish --no-restore
 
 # Debian-based image (not Alpine) for native library and font compatibility with QuestPDF.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl libfontconfig1 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
