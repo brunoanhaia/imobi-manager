@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
+using ImobiManager.Api.Domain;
 using Xunit;
 
 namespace ImobiManager.Api.Tests.Integration;
@@ -71,7 +73,16 @@ public class BacklogFinalTests : IClassFixture<ApiFixture>
         Assert.Equal("Simulado", cobranca.GetProperty("provedor").GetString());
         Assert.StartsWith("000201", cobranca.GetProperty("pixCopiaECola").GetString());
         Assert.Contains("SIMULADA-NAO-PAGAVEL", cobranca.GetProperty("pixCopiaECola").GetString());
-        Assert.Equal(3423.05m, cobranca.GetProperty("valor").GetDecimal()); // 3070 + 307 penalty + 46.05 interest
+
+        // Arrears days grow with the current date, so the expected value is derived from the
+        // seeded installment (penalty 10% + interest 1%/month pro rata die) instead of a literal.
+        var mensalidade = await ApiFixture.GetJsonAsync(financeiro, "/api/mensalidades/2");
+        var valorBase = mensalidade.GetProperty("valorTotal").GetDecimal();
+        var vencimento = DateOnly.ParseExact(
+            mensalidade.GetProperty("vencimento").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var (_, multa, juros) = Mora.Calcular(vencimento, valorBase, DateOnly.FromDateTime(DateTime.UtcNow));
+        Assert.True(juros > 0, "seed installment 2 must be overdue so mora is exercised");
+        Assert.Equal(valorBase + multa + juros, cobranca.GetProperty("valor").GetDecimal());
 
         // A baixa marca a cobrança como paga; o estorno devolve.
         await financeiro.PostAsync("/api/mensalidades/2/baixar", ApiFixture.Json(new { formaPagamento = "pix" }));
